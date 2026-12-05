@@ -15,7 +15,7 @@ mark a blocked number as not spam.
 
 1. Add `YaannnTech/HA-PhoneBlock-Integration` as an integration custom
    repository in HACS, then install PhoneBlock and restart Home Assistant.
-2. Add the PhoneBlock integration in Settings, Devices & Services.
+2. Add the PhoneBlock integration in Settings > Devices & services.
 3. Select the Home Assistant app or enter the dongle host and optional port.
    The integration obtains the app port from the Supervisor on each setup.
 
