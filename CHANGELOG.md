@@ -2,14 +2,18 @@
 
 ## 0.2.0 (unreleased)
 
+- Adds entity icons, including state-dependent icons for problem sensors (#9).
+- Changes SIP registration to a problem sensor: `off` means registered and
+  `on` means not registered. Automations using its state must be updated.
 - Adds persistent all-time call counters computed from the call list and
   diagnostic session counters from the PhoneBlock web UI.
 - Adds a Last call sensor for automations and redacted diagnostics.
 - Adds SIP, account and blocklist status entities and firmware version
   information.
-- Adds a Blocklist status sensor (Current, Outdated, Error, Updating) and a
-  Last successful blocklist update sensor. The Blocklist update problem sensor
-  is also on when the last known success is over 26 hours old.
+- Replaces the Blocklist update binary sensor with a diagnostic sensor showing
+  Current, Outdated or Error and the last error, success and attempt as
+  attributes. Automations using the binary sensor must be updated.
+- Hides the Calls sensor by default; its calls attribute still feeds the card.
 - Adds Repairs warnings for persistent SIP registration and account problems.
 - Reads the dongle status every 60 seconds instead of every 10 minutes.
 - Ships the PhoneBlock icon for the integration and device pages.

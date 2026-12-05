@@ -214,9 +214,7 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.blocklist_store.async_delay_save(self._blocklist_data, 30)
         success = self.last_blocklist_success
         stale = None if success is None else dt_util.utcnow() - success > STALE_AFTER
-        if blocklist["running"] is True:
-            state = "updating"
-        elif blocklist["ever_ran"] is True and blocklist["last_ok"] is False:
+        if blocklist["ever_ran"] is True and blocklist["last_ok"] is False:
             state = "error"
         elif stale is None:
             state = None

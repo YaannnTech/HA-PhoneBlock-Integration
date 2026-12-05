@@ -25,7 +25,7 @@ async def async_setup_entry(
         [
             CallsSensor(entry.runtime_data, entry),
             LastCallSensor(entry.runtime_data, entry),
-            BlocklistStatusSensor(entry.runtime_data, entry),
+            BlocklistUpdateSensor(entry.runtime_data, entry),
         ]
         + [
             StatusSensor(entry.runtime_data, entry, key, section, field)
@@ -41,7 +41,6 @@ async def async_setup_entry(
                 ("community_blocklist_size", "blocklist", "community_size"),
                 ("personal_blocklist_size", "blocklist", "personal_size"),
                 ("last_blocklist_check", "blocklist", "last_update"),
-                ("last_successful_blocklist_update", "blocklist", "last_success"),
             )
         ]
     )
@@ -51,6 +50,7 @@ class CallsSensor(PhoneBlockEntity, SensorEntity):
     """Expose the count and a bounded list of recent calls."""
 
     _unrecorded_attributes = frozenset({"calls"})
+    _attr_entity_registry_visible_default = False
 
     def __init__(self, coordinator: PhoneBlockCoordinator, entry: ConfigEntry) -> None:
         """Initialize the call sensor."""
@@ -93,7 +93,7 @@ class StatusSensor(PhoneBlockEntity, SensorEntity):
             self._attr_state_class = SensorStateClass.TOTAL_INCREASING
         else:
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
-            if key in ("last_blocklist_check", "last_successful_blocklist_update"):
+            if key == "last_blocklist_check":
                 self._attr_device_class = SensorDeviceClass.TIMESTAMP
             elif section != "session_counters":
                 self._attr_state_class = SensorStateClass.MEASUREMENT
@@ -141,15 +141,16 @@ class LastCallSensor(PhoneBlockEntity, SensorEntity):
         }
 
 
-class BlocklistStatusSensor(PhoneBlockEntity, SensorEntity):
+class BlocklistUpdateSensor(PhoneBlockEntity, SensorEntity):
     """Summarize how current the blocklist is."""
 
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options: ClassVar[list[str]] = ["current", "outdated", "error", "updating"]
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_options: ClassVar[list[str]] = ["current", "outdated", "error"]
 
     def __init__(self, coordinator: PhoneBlockCoordinator, entry: ConfigEntry) -> None:
         """Initialize the blocklist status sensor."""
-        super().__init__(coordinator, entry, "blocklist_status")
+        super().__init__(coordinator, entry, "blocklist_update")
 
     @property
     def native_value(self) -> str | None:

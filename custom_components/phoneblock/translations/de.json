@@ -47,16 +47,12 @@
       "community_blocklist_size": {"name": "Community-Blockliste"},
       "personal_blocklist_size": {"name": "Pers\u00f6nliche Blockliste"},
       "last_blocklist_check": {"name": "Letzte Blocklisten-Pr\u00fcfung"},
-      "last_successful_blocklist_update": {
-        "name": "Letzte erfolgreiche Blocklisten-Aktualisierung"
-      },
-      "blocklist_status": {
-        "name": "Blocklisten-Status",
+      "blocklist_update": {
+        "name": "Blocklisten-Aktualisierung",
         "state": {
           "current": "Aktuell",
           "outdated": "Veraltet",
-          "error": "Fehler",
-          "updating": "Wird aktualisiert"
+          "error": "Fehler"
         },
         "state_attributes": {
           "last_error": {"name": "Letzter Fehler"},
@@ -67,8 +63,7 @@
     },
     "binary_sensor": {
       "sip_registration": {"name": "SIP-Registrierung"},
-      "account": {"name": "Konto"},
-      "blocklist_update": {"name": "Blocklisten-Aktualisierung"}
+      "account": {"name": "Konto"}
     }
   },
   "issues": {

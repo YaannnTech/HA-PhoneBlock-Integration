@@ -39,6 +39,16 @@ from custom_components.phoneblock.numbers import format_numbers
 from tests.conftest import BASE, STATUS
 
 
+def test_entity_icon_translation_keys():
+    """Provide an icon for every translated sensor and binary sensor."""
+    integration = Path(__file__).parent.parent / "custom_components" / DOMAIN
+    icons = json.loads((integration / "icons.json").read_text())["entity"]
+    translations = json.loads((integration / "strings.json").read_text())["entity"]
+    assert set(icons) == {"sensor", "binary_sensor"}
+    for platform in icons:
+        assert set(icons[platform]) == set(translations[platform])
+
+
 async def test_device_flow(hass: HomeAssistant, aioclient_mock):
     """Validate a network device before creating its entry."""
     aioclient_mock.get(f"{BASE}/api/status", json=STATUS)
@@ -1281,12 +1291,20 @@ async def test_status_entities_and_firmware(hass, entry, api_mock):
             "sensor", DOMAIN, f"{entry.entry_id}_{key}"
         )
         assert entity_registry.async_get(entity_id).entity_category == "diagnostic"
-    assert _entity_state(hass, entry, "binary_sensor", "sip_registration").state == "on"
+    sip = _entity_state(hass, entry, "binary_sensor", "sip_registration")
+    assert sip.state == "off"
+    assert entity_registry.async_get(sip.entity_id).entity_category is None
     assert _entity_state(hass, entry, "binary_sensor", "account").state == "off"
-    assert (
-        _entity_state(hass, entry, "binary_sensor", "blocklist_update").state == "off"
+    assert _entity_state(hass, entry, "sensor", "blocklist_update").state in (
+        "current",
+        "outdated",
     )
     calls = _entity_state(hass, entry, "sensor", "calls")
+    assert (
+        entity_registry.async_get(calls.entity_id).hidden_by
+        == er.RegistryEntryHider.INTEGRATION
+    )
+    assert calls.attributes["calls"] == []
     assert "counters" not in calls.attributes
     assert "sip" not in calls.attributes
     device = next(
@@ -1303,8 +1321,15 @@ async def test_status_entities_and_firmware(hass, entry, api_mock):
     updated["blocklist"]["last_ok"] = False
     coordinator.client.status = AsyncMock(return_value=updated)
     await coordinator.async_refresh()
-    assert _entity_state(hass, entry, "binary_sensor", "blocklist_update").state == "on"
+    assert _entity_state(hass, entry, "sensor", "blocklist_update").state == "error"
     assert dr.async_get(hass).async_get(device.id).sw_version == "2.1.0"
+
+
+async def test_sip_registration_device_class(hass, entry, api_mock):
+    """Expose SIP registration as a problem sensor."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    sip = _entity_state(hass, entry, "binary_sensor", "sip_registration")
+    assert sip.attributes["device_class"] == "problem"
 
 
 @pytest.mark.parametrize(
@@ -1391,7 +1416,7 @@ async def test_invalid_status_fields(hass, entry, api_mock, status):
             "personal_blocklist_size",
         ):
             assert _entity_state(hass, entry, "sensor", key).state == "unknown"
-        for key in ("sip_registration", "account", "blocklist_update"):
+        for key in ("sip_registration", "account"):
             assert _entity_state(hass, entry, "binary_sensor", key).state == "unknown"
 
 
@@ -1426,9 +1451,7 @@ async def test_repairs_after_delay_and_unload(hass, entry, api_mock):
     assert sip_issue is not None
     assert sip_issue.translation_placeholders == {"name": entry.title}
     assert issue("account_problem") is not None
-    assert (
-        _entity_state(hass, entry, "binary_sensor", "sip_registration").state == "off"
-    )
+    assert _entity_state(hass, entry, "binary_sensor", "sip_registration").state == "on"
     assert _entity_state(hass, entry, "binary_sensor", "account").state == "on"
 
     coordinator.client.status.side_effect = PhoneBlockError("cannot_connect")
@@ -1741,8 +1764,10 @@ async def test_blocklist_success_persists_across_reload(hass, entry, api_mock):
     assert await hass.config_entries.async_reload(entry.entry_id)
     coordinator = entry.runtime_data
     assert coordinator.last_blocklist_success == expected
-    state = _entity_state(hass, entry, "sensor", "last_successful_blocklist_update")
-    assert datetime.fromisoformat(state.state) == expected
+    state = _entity_state(hass, entry, "sensor", "blocklist_update")
+    assert (
+        datetime.fromisoformat(state.attributes["last_successful_update"]) == expected
+    )
     await _refresh(coordinator, _blocklist_status(last_ago_s=100000))
     assert coordinator.last_blocklist_success == expected
     for kwargs in ({"last_ok": False}, {"running": True}, {"ever_ran": False}):
@@ -1763,30 +1788,31 @@ async def test_blocklist_unknown_until_success_observed(hass, entry, aioclient_m
     )
     assert await hass.config_entries.async_setup(entry.entry_id)
     assert entry.runtime_data.last_blocklist_success is None
-    assert _entity_state(hass, entry, "sensor", "blocklist_status").state == "unknown"
-    assert (
-        _entity_state(hass, entry, "sensor", "last_successful_blocklist_update").state
-        == "unknown"
-    )
-    binary = _entity_state(hass, entry, "binary_sensor", "blocklist_update")
-    assert binary.state == "unknown"
+    state = _entity_state(hass, entry, "sensor", "blocklist_update")
+    assert state.state == "unknown"
+    assert state.attributes["last_error"] is None
+    assert state.attributes["last_successful_update"] is None
+    assert state.attributes["last_attempt"] is None
+    await _refresh(entry.runtime_data, _blocklist_status(last_ok=False, running=True))
+    assert _entity_state(hass, entry, "sensor", "blocklist_update").state == "error"
 
 
 @pytest.mark.parametrize(
-    ("blocklist", "age", "expected", "problem"),
+    ("blocklist", "age", "expected"),
     [
-        ({"running": True, "last_ok": False}, 1, "updating", "on"),
-        ({"running": True}, 10**6, "updating", "on"),
-        ({"last_ok": False}, 1, "error", "on"),
-        ({"last_ok": False}, 10**6, "error", "on"),
-        ({}, 3600, "current", "off"),
-        ({}, 26 * 3600, "current", "off"),
-        ({}, 26 * 3600 + 1, "outdated", "on"),
+        ({"running": True, "last_ok": False}, 1, "error"),
+        ({"running": True}, 10**6, "outdated"),
+        ({"running": True}, 1, "current"),
+        ({"last_ok": False}, 1, "error"),
+        ({"last_ok": False}, 10**6, "error"),
+        ({"ever_ran": False, "last_ok": False}, 1, "current"),
+        ({"ever_ran": None, "last_ok": False}, 10**6, "outdated"),
+        ({}, 3600, "current"),
+        ({}, 26 * 3600, "current"),
+        ({}, 26 * 3600 + 1, "outdated"),
     ],
 )
-async def test_blocklist_status_states(
-    hass, entry, api_mock, blocklist, age, expected, problem
-):
+async def test_blocklist_status_states(hass, entry, api_mock, blocklist, age, expected):
     """Derive every state in order and check the staleness boundary."""
     assert await hass.config_entries.async_setup(entry.entry_id)
     coordinator = entry.runtime_data
@@ -1796,34 +1822,26 @@ async def test_blocklist_status_states(
         "custom_components.phoneblock.coordinator.dt_util.utcnow", return_value=now
     ):
         await _refresh(coordinator, _blocklist_status(last_ago_s=10**9, **blocklist))
-    state = _entity_state(hass, entry, "sensor", "blocklist_status")
+    state = _entity_state(hass, entry, "sensor", "blocklist_update")
     assert state.state == expected
-    assert state.attributes["options"] == ["current", "outdated", "error", "updating"]
-    binary = _entity_state(hass, entry, "binary_sensor", "blocklist_update")
-    assert binary.state == problem
+    assert state.attributes["options"] == ["current", "outdated", "error"]
+    assert state.attributes["device_class"] == "enum"
 
 
 async def test_blocklist_status_attributes_and_category(hass, entry, api_mock):
-    """Expose error text and times; keep the status entity primary."""
+    """Expose error text and times on a diagnostic sensor."""
     assert await hass.config_entries.async_setup(entry.entry_id)
     await _refresh(
         entry.runtime_data, _blocklist_status(last_ok=False, last_error="no route")
     )
-    state = _entity_state(hass, entry, "sensor", "blocklist_status")
+    state = _entity_state(hass, entry, "sensor", "blocklist_update")
     assert state.state == "error"
     assert state.attributes["last_error"] == "no route"
     expected = datetime.fromtimestamp((1796489473 - 55978) // 60 * 60, UTC)
     assert state.attributes["last_successful_update"] == expected.isoformat()
     assert state.attributes["last_attempt"] == expected.isoformat()
     registry = er.async_get(hass)
-    for key, category in (
-        ("blocklist_status", None),
-        ("last_successful_blocklist_update", "diagnostic"),
-    ):
-        entity_id = registry.async_get_entity_id(
-            "sensor", DOMAIN, f"{entry.entry_id}_{key}"
-        )
-        assert registry.async_get(entity_id).entity_category == category
+    assert registry.async_get(state.entity_id).entity_category == "diagnostic"
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
     assert diagnostics["blocklist"]["last_error"] == "no route"
     assert diagnostics["blocklist"]["state"] == "error"
@@ -1835,6 +1853,40 @@ def test_blocklist_icons_use_translation_keys():
     icons = json.loads((base / "icons.json").read_text())["entity"]["sensor"]
     names = json.loads((base / "strings.json").read_text())["entity"]["sensor"]
     assert set(icons) <= set(names)
-    assert set(icons["blocklist_status"]["state"]) == set(
-        names["blocklist_status"]["state"]
+    assert set(icons["blocklist_update"]["state"]) == set(
+        names["blocklist_update"]["state"]
     )
+    for language, name, states in (
+        ("en", "Blocklist update", ["Current", "Outdated", "Error"]),
+        ("de", "Blocklisten-Aktualisierung", ["Aktuell", "Veraltet", "Fehler"]),
+    ):
+        translations = json.loads(
+            (base / "translations" / f"{language}.json").read_text()
+        )
+        translated = translations["entity"]["sensor"]["blocklist_update"]
+        assert translated["name"] == name
+        assert list(translated["state"].values()) == states
+        assert "blocklist_update" not in translations["entity"]["binary_sensor"]
+
+
+async def test_old_blocklist_binary_sensor_removed(hass, entry, api_mock):
+    """Remove only the old binary sensor registry entry during setup."""
+    registry = er.async_get(hass)
+    old = registry.async_get_or_create(
+        "binary_sensor",
+        DOMAIN,
+        f"{entry.entry_id}_blocklist_update",
+        config_entry=entry,
+    )
+    other = registry.async_get_or_create(
+        "binary_sensor", DOMAIN, "other_blocklist_update"
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert registry.async_get(old.entity_id) is None
+    assert registry.async_get(other.entity_id) is not None
+    assert _entity_state(hass, entry, "sensor", "blocklist_update") is not None
+    for key in ("blocklist_status", "last_successful_blocklist_update"):
+        assert (
+            registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{key}")
+            is None
+        )
