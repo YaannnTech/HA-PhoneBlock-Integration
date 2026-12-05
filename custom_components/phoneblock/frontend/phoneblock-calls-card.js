@@ -68,7 +68,7 @@ class PhoneBlockCallsCard extends HTMLElement {
     this._rowObserver = null;
     const de = this._hass.language.startsWith("de");
     const text = de ? {
-      title: "Letzte Anrufe", empty: "noch keine Anrufe", unavailable: "Nicht verf\u00fcgbar",
+      title: "PhoneBlock: Letzte Anrufe", empty: "noch keine Anrufe", unavailable: "Nicht verf\u00fcgbar",
       success: "Bewertung gesendet", report: "Nummer als Spam melden",
       whitelist: "Nummer auf die Whitelist setzen", cancel: "Abbrechen",
       testOk: "Testmodus: OK gedr\u00fcckt, nichts gesendet",
@@ -79,7 +79,7 @@ class PhoneBlockCallsCard extends HTMLElement {
       namePattern: "SPAM (Namensmuster)", legitimate: "legitim", error: "Fehler",
       unknown: "unbekannt",
     } : {
-      title: "Recent calls", empty: "no calls yet", unavailable: "Unavailable",
+      title: "PhoneBlock: Recent Calls", empty: "no calls yet", unavailable: "Unavailable",
       success: "Rating sent", report: "Report this number as spam",
       whitelist: "Add the number to the whitelist", cancel: "Cancel",
       testOk: "Test mode: OK pressed, nothing sent", testCancel: "Cancelled",
