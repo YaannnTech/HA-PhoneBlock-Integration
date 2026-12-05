@@ -11,7 +11,8 @@
 - Reads the dongle status every 60 seconds instead of every 10 minutes.
 - Ships the PhoneBlock icon for the integration and device pages.
 - Adds a call notification blueprint with Spam and Whitelist buttons for the
-  Companion app.
+  Companion app. Tapping the notification opens a chosen dashboard or the
+  number's page on phoneblock.net.
 
 ## 0.1.0 (unreleased)
 

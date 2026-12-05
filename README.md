@@ -219,7 +219,7 @@ notification such as `+49 30 765432: unknown caller`.
 | Calls to notify about | Unknown, suspect or error calls let through (default), all let through, or all. |
 | Phone with the Companion app | Gets the notification with the button. |
 | Other notification action | Optional, gets the message without buttons. |
-| Dashboard path | Optional, opened when the notification is tapped. |
+| Dashboard path | Optional, opened when the notification is tapped. Without it, a tap opens the number's page on phoneblock.net. |
 | Buttons active for | How long a button press is handled, 2 hours by default. |
 | Test mode | Button presses only confirm and do not rate the number. |
 

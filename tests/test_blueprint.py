@@ -103,6 +103,9 @@ async def test_spam_button_reports_number(hass, setup):
         {"action": "PHONEBLOCK_SPAM_entry1_2", "title": "Spam"}
     ]
     assert data["data"]["tag"] == "phoneblock_call_entry1_2"
+    url = "https://phoneblock.net/phoneblock/nums/%2B4930765432"
+    assert data["data"]["clickAction"] == url
+    assert data["data"]["url"] == url
     await _press(hass, "PHONEBLOCK_SPAM_entry1_1")
     assert spam == []
     await _press(hass, "PHONEBLOCK_SPAM_entry1_2")
@@ -143,6 +146,7 @@ async def test_filters_and_no_button_for_anonymous(hass, setup):
     await _new_call(hass, 4, number="anonymous")
     assert len(notify) == 1
     assert "actions" not in notify[0].data["data"]
+    assert "clickAction" not in notify[0].data["data"]
 
 
 async def test_same_call_and_restart_do_not_notify(hass, setup):
@@ -180,3 +184,12 @@ async def test_first_call_after_empty_list_and_contacts(hass, setup):
     assert "actions" not in notify[1].data["data"]
     await _new_call(hass, 3, display="SPAM: Werbung")
     assert notify[2].data["data"]["actions"][0]["title"] == "Spam"
+
+
+async def test_dashboard_path_wins_over_number_page(hass, setup):
+    """A set dashboard path is opened instead of the phoneblock.net page."""
+    start, notify, _, _, _ = setup
+    await start(dashboard_path="/lovelace/calls")
+    await _new_call(hass, 2)
+    assert notify[0].data["data"]["clickAction"] == "/lovelace/calls"
+    assert notify[0].data["data"]["url"] == "/lovelace/calls"

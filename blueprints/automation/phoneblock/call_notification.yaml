@@ -54,7 +54,8 @@ blueprint:
       name: Dashboard path
       description: >-
         Optional. Opens this dashboard when the Companion app notification is
-        tapped, for example /lovelace/calls.
+        tapped, for example /lovelace/calls. Without it, a tap opens the
+        number's page on phoneblock.net.
       default: ""
       selector:
         text:
@@ -118,6 +119,10 @@ variables:
   button: >-
     {{ 'spam' if rateable and open_call and not blocked and not contact
        else 'whitelist' if rateable and blocked else '' }}
+  open_url: >-
+    {{ dashboard_path if dashboard_path
+       else 'https://phoneblock.net/phoneblock/nums/' ~ (info.number | urlencode)
+       if rateable else '' }}
   spam_id: "PHONEBLOCK_SPAM_{{ entry_id }}_{{ seq }}"
   whitelist_id: "PHONEBLOCK_WHITELIST_{{ entry_id }}_{{ seq }}"
   tag: "phoneblock_call_{{ entry_id }}_{{ seq }}"
@@ -162,8 +167,8 @@ actions:
           message: "{{ message }}"
           data: >-
             {% set d = {'tag': tag} %}
-            {% if dashboard_path %}
-              {% set d = dict(d, clickAction=dashboard_path, url=dashboard_path) %}
+            {% if open_url %}
+              {% set d = dict(d, clickAction=open_url, url=open_url) %}
             {% endif %}
             {% if button == 'spam' %}
               {% set d = dict(d, actions=[{'action': spam_id, 'title': 'Spam'}]) %}
