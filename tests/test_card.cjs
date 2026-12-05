@@ -187,14 +187,14 @@ async function main() {
   for (const lang of ["de", "en"]) {
     const times = setup(calls, lang);
     const fmt = (date) => date.toLocaleTimeString(lang, {
-      hour: "numeric", minute: "2-digit", hourCycle: lang === "de" ? "h23" : "h12",
+      hour: "2-digit", minute: "2-digit", hourCycle: lang === "de" ? "h23" : "h12",
     });
     const date = earlier.toLocaleDateString(lang, {
-      day: "numeric", month: "numeric",
+      day: "2-digit", month: "2-digit",
     });
     const aged = new Date(now - 500000000);
     const agedDate = aged.toLocaleDateString(lang, {
-      day: "numeric", month: "numeric",
+      day: "2-digit", month: "2-digit",
     });
     assert.deepEqual(rows(times).map(time), [
       `${agedDate} ${fmt(aged)}`,
@@ -211,19 +211,19 @@ async function main() {
   const matrixDate = new Date("2025-03-28T13:05:00Z");
   Date.now = () => Date.parse("2025-03-31T12:00:00Z");
   const defaultDate = new Intl.DateTimeFormat(undefined, {
-    month: "numeric", day: "numeric", timeZone: "UTC",
+    month: "2-digit", day: "2-digit", timeZone: "UTC",
   }).format(matrixDate);
   const system12 = new Date("January 1, 2023 22:00:00").toLocaleString().includes("10");
   for (const language of ["de", "en"]) {
     const dateExpected = language === "de"
-      ? { language: "28.3.", system: defaultDate, DMY: "28.3.",
-        MDY: "3.28.", YMD: "3.28." }
-      : { language: "3/28", system: defaultDate, DMY: "28/3",
-        MDY: "3/28", YMD: "3/28" };
+      ? { language: "28.03.", system: defaultDate, DMY: "28.03.",
+        MDY: "03.28.", YMD: "03.28." }
+      : { language: "03/28", system: defaultDate, DMY: "28/03",
+        MDY: "03/28", YMD: "03/28" };
     const timeExpected = {
-      language: language === "de" ? "13:05" : "1:05 PM",
-      system: system12 ? "1:05 PM" : "13:05",
-      "12": "1:05 PM", "24": "13:05",
+      language: language === "de" ? "13:05" : "01:05 PM",
+      system: system12 ? "01:05 PM" : "13:05",
+      "12": "01:05 PM", "24": "13:05",
     };
     const card = setup([{ epoch_s: matrixDate.getTime() / 1000 }], language);
     for (const dateFormat of Object.keys(dateExpected)) {
@@ -281,7 +281,7 @@ async function main() {
   assert.equal(time(rows(zoned)[0]), "yesterday 23:30");
   zoned.hass = { ...zoned._hass, locale: { ...zoned._hass.locale, time_zone: "local" } };
   const localTime = new Intl.DateTimeFormat("en", {
-    hour: "numeric", minute: "2-digit", hourCycle: "h23",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   }).format(new Date("2025-03-30T23:30:00Z"));
   const localDay = new Date("2025-03-30T23:30:00Z").toDateString() ===
     new Date("2025-03-31T00:30:00Z").toDateString() ? "today" : "yesterday";

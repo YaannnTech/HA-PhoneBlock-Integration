@@ -106,6 +106,7 @@ class PhoneBlockCallsCard extends HTMLElement {
       .name.secondary, .details { color: var(--secondary-text-color); }
       .details { font-size: .85em; overflow: hidden; text-overflow: ellipsis;
         white-space: nowrap; }
+      .details { font-variant-numeric: tabular-nums; }
       .details .number { margin-left: 1em; }
       button { flex: none; min-height: 44px; padding: 8px 14px; cursor: pointer;
         color: var(--primary-color); background: var(--card-background-color);
@@ -278,7 +279,7 @@ class PhoneBlockCallsCard extends HTMLElement {
         .toLocaleString(timeFormat === "system" ? undefined : locale).includes("10")
     );
     const time = new Intl.DateTimeFormat(locale, {
-      hour: "numeric", minute: "2-digit", hourCycle: amPm ? "h12" : "h23", timeZone,
+      hour: "2-digit", minute: "2-digit", hourCycle: amPm ? "h12" : "h23", timeZone,
     }).format(date);
     const dayFormatter = new Intl.DateTimeFormat("en-US", {
       year: "numeric", month: "numeric", day: "numeric", timeZone,
@@ -295,7 +296,7 @@ class PhoneBlockCallsCard extends HTMLElement {
     const yearFormatter = new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone });
     const showYear = yearFormatter.format(date) !== yearFormatter.format(new Date(now));
     const formatter = new Intl.DateTimeFormat(dateFormat === "system" ? undefined : locale, {
-      ...(showYear ? { year: "numeric" } : {}), month: "numeric", day: "numeric", timeZone,
+      ...(showYear ? { year: "numeric" } : {}), month: "2-digit", day: "2-digit", timeZone,
     });
     if (dateFormat === "language" || dateFormat === "system") {
       return `${formatter.format(date)} ${time}`;
