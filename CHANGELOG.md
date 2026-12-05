@@ -2,7 +2,8 @@
 
 ## 0.2.0 (unreleased)
 
-- Adds persistent call counters computed from the call list.
+- Adds persistent all-time call counters computed from the call list and
+  diagnostic session counters from the PhoneBlock web UI.
 - Adds a Last call sensor for automations and redacted diagnostics.
 - Adds SIP, account and blocklist status entities and firmware version
   information.

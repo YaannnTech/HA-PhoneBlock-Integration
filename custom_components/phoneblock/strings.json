@@ -35,10 +35,14 @@
   "entity": {
     "sensor": {
       "calls": {"name": "Calls"},
-      "all_calls": {"name": "All calls"},
-      "blocked_calls": {"name": "Blocked calls"},
-      "calls_let_through": {"name": "Calls let through"},
-      "call_errors": {"name": "Call errors"},
+      "total_calls": {"name": "Calls (all time)"},
+      "spam_blocked": {"name": "Spam blocked (all time)"},
+      "legitimate_calls": {"name": "Legitimate (all time)"},
+      "call_errors": {"name": "Errors (all time)"},
+      "total_calls_session": {"name": "Calls (session)"},
+      "spam_blocked_session": {"name": "Spam blocked (session)"},
+      "legitimate_calls_session": {"name": "Legitimate (session)"},
+      "call_errors_session": {"name": "Errors (session)"},
       "last_call": {"name": "Last call"},
       "community_blocklist_size": {"name": "Community blocklist"},
       "personal_blocklist_size": {"name": "Personal blocklist"},

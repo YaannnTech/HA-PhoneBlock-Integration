@@ -83,10 +83,14 @@ Choose `Home Assistant app` to find the app automatically, or choose
 | Entity | Type | Meaning |
 | --- | --- | --- |
 | Calls | Sensor | Number of listed calls, with recent calls as attributes. |
-| All calls | Sensor | Counted calls, excluding test calls. |
-| Blocked calls | Sensor | Calls blocked by the dongle. |
-| Calls let through | Sensor | Calls not blocked, excluding errors and test calls. |
-| Call errors | Sensor | Calls with an error assessment. |
+| Calls (all time) | Sensor | Counted calls, excluding test calls. |
+| Spam blocked (all time) | Sensor | Counted calls blocked by PhoneBlock. |
+| Legitimate (all time) | Sensor | Unblocked calls, excluding errors and tests. |
+| Errors (all time) | Sensor | Counted calls with an error assessment. |
+| Calls (session) | Diagnostic sensor | Calls reported by PhoneBlock. |
+| Spam blocked (session) | Diagnostic sensor | Spam calls blocked by PhoneBlock. |
+| Legitimate (session) | Diagnostic sensor | Calls not blocked by PhoneBlock. |
+| Errors (session) | Diagnostic sensor | Errors reported by PhoneBlock. |
 | Last call | Timestamp sensor | Newest call time and details for automations. |
 | Community blocklist | Sensor | Number of entries in the community blocklist. |
 | Personal blocklist | Sensor | Number of entries in the personal blocklist. |
@@ -95,13 +99,32 @@ Choose `Home Assistant app` to find the app automatically, or choose
 | Account | Binary sensor | On when no account is linked or it is rejected. |
 | Blocklist update | Binary sensor | On when the last blocklist update failed. |
 
-The call counters come from the call list and count each call once. They survive
-dongle and Home Assistant restarts. At setup, they start with the calls still
-listed on the dongle, up to 200, or 50 on ESP32 dongles with 4 MB flash. Calls
-can be missed if Home Assistant is offline long enough for new calls to push
-them out of the list.
-
 The Last call sensor provides the newest call details for automations.
+
+### Call counters
+
+The integration has two sets of counters. All-time counters come from the call
+list and count each call once. They survive app, dongle and Home Assistant
+restarts. At setup, they start with the calls still listed, up to 200, or 50
+on ESP32 dongles with 4 MB flash. Calls can be missed if Home Assistant is
+offline long enough for new calls to push them out of the list.
+
+Session counters are the same four counters shown in the PhoneBlock web UI.
+They count since the app or dongle last restarted or since "reset all counters"
+in the web UI, so they differ from the all-time numbers. As in the web UI,
+legitimate means calls not blocked, including unknown callers; the all-time
+counter excludes errors and test calls.
+
+A Statistic card can show spam blocked this week:
+
+```yaml
+type: statistic
+entity: sensor.phoneblock_spam_blocked_all_time
+period:
+  calendar:
+    period: week
+stat_type: change
+```
 
 ## Diagnostics
 

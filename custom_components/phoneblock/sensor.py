@@ -28,10 +28,14 @@ async def async_setup_entry(
         + [
             StatusSensor(entry.runtime_data, entry, key, section, field)
             for key, section, field in (
-                ("all_calls", "counters", "all"),
-                ("blocked_calls", "counters", "blocked"),
-                ("calls_let_through", "counters", "let_through"),
+                ("total_calls", "counters", "all"),
+                ("spam_blocked", "counters", "blocked"),
+                ("legitimate_calls", "counters", "let_through"),
                 ("call_errors", "counters", "errors"),
+                ("total_calls_session", "session_counters", "total"),
+                ("spam_blocked_session", "session_counters", "spam_blocked"),
+                ("legitimate_calls_session", "session_counters", "legitimate"),
+                ("call_errors_session", "session_counters", "errors"),
                 ("community_blocklist_size", "blocklist", "community_size"),
                 ("personal_blocklist_size", "blocklist", "personal_size"),
                 ("last_blocklist_check", "blocklist", "last_update"),
@@ -88,7 +92,7 @@ class StatusSensor(PhoneBlockEntity, SensorEntity):
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
             if key == "last_blocklist_check":
                 self._attr_device_class = SensorDeviceClass.TIMESTAMP
-            else:
+            elif section != "session_counters":
                 self._attr_state_class = SensorStateClass.MEASUREMENT
 
     @property

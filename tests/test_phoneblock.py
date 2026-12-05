@@ -882,9 +882,9 @@ async def test_call_counters_seed_refresh_and_reload(hass, entry, aioclient_mock
     expected = {"last_seq": 10, "all": 9, "blocked": 4, "let_through": 4, "errors": 1}
     assert coordinator.counters == expected
     for key, value in (
-        ("all_calls", 9),
-        ("blocked_calls", 4),
-        ("calls_let_through", 4),
+        ("total_calls", 9),
+        ("spam_blocked", 4),
+        ("legitimate_calls", 4),
         ("call_errors", 1),
     ):
         state = _entity_state(hass, entry, "sensor", key)
@@ -914,6 +914,80 @@ async def test_call_counters_seed_refresh_and_reload(hass, entry, aioclient_mock
     store = entry.runtime_data.store
     await hass.config_entries.async_remove(entry.entry_id)
     assert await store.async_load() is None
+
+
+async def test_session_counters_and_reset(hass, entry, aioclient_mock):
+    """Expose status counters independently of the persistent call counts."""
+    status = {
+        **STATUS,
+        "counters": {"total": 12, "spam_blocked": 4, "legitimate": 7, "errors": 1},
+    }
+    row = {"seq": 1, "assessment": "spam"}
+    aioclient_mock.get(f"{BASE}/api/status", json=status)
+    aioclient_mock.get(f"{BASE}/api/calls?limit=1", json={"total": 1, "calls": [row]})
+    aioclient_mock.get(f"{BASE}/api/calls?limit=200", json={"total": 1, "calls": [row]})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    registry = er.async_get(hass)
+    for key, value in (
+        ("total_calls_session", 12),
+        ("spam_blocked_session", 4),
+        ("legitimate_calls_session", 7),
+        ("call_errors_session", 1),
+    ):
+        state = _entity_state(hass, entry, "sensor", key)
+        assert state.state == str(value)
+        assert "state_class" not in state.attributes
+        assert registry.async_get(state.entity_id).entity_category == "diagnostic"
+
+    all_time = _entity_state(hass, entry, "sensor", "spam_blocked")
+    assert all_time.entity_id == "sensor.phoneblock_spam_blocked_all_time"
+    assert all_time.state == "1"
+    entry.runtime_data.client.status = AsyncMock(
+        return_value={**status, "counters": dict.fromkeys(status["counters"], 0)}
+    )
+    await entry.runtime_data.async_refresh()
+    assert _entity_state(hass, entry, "sensor", "spam_blocked_session").state == "0"
+    assert _entity_state(hass, entry, "sensor", "spam_blocked").state == "1"
+    assert entry.runtime_data.counters["all"] == 1
+
+
+@pytest.mark.parametrize("invalid", [None, -1, True, 1.5, "1"])
+async def test_invalid_session_counters(hass, entry, api_mock, invalid):
+    """Reject missing, negative and non-integer session counter values."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    entry.runtime_data.client.status = AsyncMock(
+        return_value={
+            **STATUS,
+            "counters": dict.fromkeys(
+                ("total", "spam_blocked", "legitimate", "errors"), invalid
+            ),
+        }
+    )
+    await entry.runtime_data.async_refresh()
+    for key in (
+        "total_calls_session",
+        "spam_blocked_session",
+        "legitimate_calls_session",
+        "call_errors_session",
+    ):
+        assert _entity_state(hass, entry, "sensor", key).state == "unknown"
+
+
+@pytest.mark.parametrize("counters", [None, [], {}])
+async def test_missing_session_counters(hass, entry, api_mock, counters):
+    """Treat absent or malformed session counter sections as unknown."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    entry.runtime_data.client.status = AsyncMock(
+        return_value={**STATUS, "counters": counters}
+    )
+    await entry.runtime_data.async_refresh()
+    for key in (
+        "total_calls_session",
+        "spam_blocked_session",
+        "legitimate_calls_session",
+        "call_errors_session",
+    ):
+        assert _entity_state(hass, entry, "sensor", key).state == "unknown"
 
 
 ZERO = {"last_seq": 0, "all": 0, "blocked": 0, "let_through": 0, "errors": 0}

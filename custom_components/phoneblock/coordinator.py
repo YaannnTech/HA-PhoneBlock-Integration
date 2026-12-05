@@ -65,6 +65,7 @@ def _parse_status(status: dict[str, Any]) -> dict[str, Any]:
     phonebook = _section(status, "phonebook")
     sip = _section(status, "sip")
     blocklist = _section(status, "blocklist")
+    counters = _section(status, "counters")
     clock = _section(status, "time")
     prefix = status.get("dial_prefix")
     version = status.get("firmware_version")
@@ -102,6 +103,12 @@ def _parse_status(status: dict[str, Any]) -> dict[str, Any]:
             "community_size": _integer(blocklist, "community_size"),
             "personal_size": _integer(blocklist, "personal_size"),
             "last_update": last_update,
+        },
+        "session_counters": {
+            key: value
+            if (value := _integer(counters, key)) is not None and value >= 0
+            else None
+            for key in ("total", "spam_blocked", "legitimate", "errors")
         },
         "firmware_version": version if isinstance(version, str) else None,
     }
@@ -315,6 +322,8 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 elif assessment == "error":
                     counters["errors"] += 1
                 else:
+                    # The web UI's legitimate count includes unknown callers,
+                    # as well as other calls it did not block.
                     counters["let_through"] += 1
         counters["last_seq"] = max(valid)
         if counters != self.counters and not self._closed:
