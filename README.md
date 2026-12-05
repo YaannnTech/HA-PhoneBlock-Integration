@@ -90,7 +90,7 @@ useful for troubleshooting are in its Diagnostic section.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/device-light.png">
-  <img src="docs/device-dark.png" alt="PhoneBlock device entities" width="376">
+  <img src="docs/device-dark.png" alt="PhoneBlock device entities" width="752">
 </picture>
 
 | Entity | Type | Meaning |
