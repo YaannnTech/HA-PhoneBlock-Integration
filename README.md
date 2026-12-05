@@ -4,14 +4,19 @@ A custom Home Assistant integration and dashboard card for use with the PhoneBlo
 dongle or the PhoneBlock Home Assistant app.
 
 <picture>
-  <source media="(prefers-color-scheme&#58; dark)" srcset="docs/card-dark.png">
-  <img src="docs/card-light.png" alt="PhoneBlock Recent Calls card" width="480">
+  <source media="(prefers-color-scheme: light)" srcset="docs/card-light.png">
+  <img src="docs/card-dark.png" alt="PhoneBlock Recent Calls card" width="480">
 </picture>
 
 The screenshots use made-up demo data.
 
-PhoneBlock is a separate community project by YaannnTech that uses the dongle's
-local API.
+[PhoneBlock](https://phoneblock.net) is a community-driven spam filter for
+telephones by [Bernhard Haumacher](https://github.com/haumacher). His
+[PhoneBlock dongle](https://github.com/haumacher/phoneblock) answers spam
+calls on a Fritz!Box and offers a local API. YaannnTech created the
+[PhoneBlock Home Assistant app](https://github.com/YaannnTech/HA-Apps), which
+runs the dongle software inside Home Assistant. This integration is a separate
+project by YaannnTech that builds on the dongle's local API.
 
 ## What it does
 
@@ -19,9 +24,6 @@ local API.
 - Offers Spam and Whitelist actions in the card and as Home Assistant services.
 - Works with the PhoneBlock Home Assistant app or a dongle on the network.
 - Connects to the local API only and does not contact phoneblock.net.
-- PhoneBlock: [PhoneBlock](https://phoneblock.net)
-- Dongle project: [PhoneBlock](https://github.com/haumacher/phoneblock)
-- Home Assistant app "PhoneBlock": [HA-Apps](https://github.com/YaannnTech/HA-Apps)
 
 ## Requirements
 
@@ -84,6 +86,8 @@ test_mode: false
 | `visible_rows` | Integer | Unset | Rows shown before scrolling. |
 | `test_mode` | Boolean | `false` | Try confirmation without sending ratings. |
 
+The default title is localized, for example `PhoneBlock: Letzte Anrufe` in German.
+
 Each row shows a status symbol (check, cross, or question mark), followed by
 the caller name when available or the dongle's verdict, with the time and
 number. Numbers use international formatting when possible, using the dongle's
@@ -116,7 +120,7 @@ report_phoneblock_spam:
       selector:
         text:
   sequence:
-    - service: phoneblock.report_spam
+    - action: phoneblock.report_spam
       data:
         number: "{{ number }}"
   mode: single
@@ -124,8 +128,8 @@ report_phoneblock_spam:
 
 ## Troubleshooting
 
-- `Turn off access protection in the dongle web UI.` Switch it off in the
-  dongle web UI.
+- `Turn off access protection in the dongle web UI.` The dongle's sign-in
+  protection is on; turn it off in the dongle web UI.
 - `Update the PhoneBlock app to 2.0.2.2 or newer.` Update the app.
 - `The PhoneBlock app was not found.` Check that it is installed and available
   through the Supervisor.
