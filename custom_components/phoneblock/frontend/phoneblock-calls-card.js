@@ -135,12 +135,15 @@ class PhoneBlockCallsCard extends HTMLElement {
         row.className = "row";
         const caller = document.createElement("div");
         caller.className = "caller";
+        const display = call.display || "";
+        const numberDisplay = /\d/.test(display) && /^[+0-9 /().\t-]+$/.test(display);
+        const displayNumber = call.display_number || call.number || "-";
         const name = document.createElement("div");
         name.className = "name";
-        name.textContent = call.display || call.location || "";
+        name.textContent = (numberDisplay ? "" : display) || call.location || "";
         const number = document.createElement("div");
         number.className = "number";
-        number.textContent = call.label || call.number || "-";
+        number.textContent = displayNumber;
         const time = document.createElement("div");
         time.className = "time";
         time.textContent = this.formatTime(call, text);
@@ -154,8 +157,6 @@ class PhoneBlockCallsCard extends HTMLElement {
         const open = ["unknown", "suspect", "error"].includes(call.assessment);
         const spam = ["spam", "spam_list", "blacklist", "name_pattern"]
           .includes(call.assessment);
-        const display = call.display || "";
-        const numberDisplay = /\d/.test(display) && /^[+0-9 /().\t-]+$/.test(display);
         const spamMarker = /^[ \t]*spam(?:$|[: \t\-_.])/i.test(display);
         const contactName = display && !numberDisplay && !spamMarker;
         const report = open && !contactName;
@@ -172,7 +173,7 @@ class PhoneBlockCallsCard extends HTMLElement {
             const prompt = report ? text.report : text.whitelist;
             const testMode = this.config.test_mode === true;
             const confirmed = await this.confirm(
-              `${prompt}: ${call.number}?`, text, button, call.number
+              `${prompt}: ${displayNumber}?`, text, button, call.number
             );
             if (!confirmed) {
               if (testMode || this.config.test_mode) this.notify(text.testCancel);

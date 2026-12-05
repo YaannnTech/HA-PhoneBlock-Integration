@@ -134,16 +134,19 @@ async function main() {
   }
 
   const callers = setup([
-    { number: "030123450066", label: "(DE) 030123450066", location: "Berlin",
+    { number: "030123450066", display_number: "+49 30 123450066",
+      label: "(DE) 030123450066", location: "Berlin",
       assessment: "blacklist" },
-    { number: "02244123456", display: "Petra Beispiel", location: "Bonn" },
-    { number: "+4930123450044" },
+    { number: "02244123456", label: "(DE) 02244123456",
+      display: "Petra Beispiel", location: "Bonn" },
+    { number: "+4930123450044", display_number: "+49 30 123450044",
+      display: "+4930123450044" },
     { number: "123", location: "Berlin" },
   ]);
   assert.deepEqual(rows(callers).map((row) => row.children[0].children.slice(0, 2)
     .map((item) => item.textContent)), [
-    ["Berlin", "(DE) 030123450066"], ["Petra Beispiel", "02244123456"],
-    ["", "+4930123450044"], ["Berlin", "123"],
+    ["Berlin", "+49 30 123450066"], ["Petra Beispiel", "02244123456"],
+    ["", "+49 30 123450044"], ["Berlin", "123"],
   ]);
 
   const realNow = Date.now;
@@ -185,9 +188,9 @@ async function main() {
 
   const actions = [];
   const callsForActions = [
-    { number: "+49123", assessment: "unknown" },
+    { number: "+49123", display_number: "+49 123", assessment: "unknown" },
     { number: "+49124", assessment: "unknown", display: "Alice" },
-    { number: "+49125", assessment: "spam" },
+    { number: "+49125", display_number: "+49 125", assessment: "spam" },
     { number: "anonymous", assessment: "unknown" },
     { number: "+49126", assessment: "legitimate" },
     { number: "+49127", assessment: "unknown", display: "+49 127" },
@@ -205,6 +208,7 @@ async function main() {
   assert.equal(card._dialog.modal, true);
   assert.equal(card._dialog.attributes.role, "dialog");
   assert.equal(card._dialog.attributes["aria-modal"], "true");
+  assert.equal(card._dialog.attributes["aria-label"], "Report this number as spam: +49 123?");
   assert.equal(document.activeElement, dialogButtons(card)[0]);
   assert.equal(dialogButtons(card)[0].textContent, "Cancel");
   assert.equal(key(card._dialog, "Enter", card._dialog).prevented, true);
@@ -221,7 +225,9 @@ async function main() {
   dialogButtons(card)[1].emit("click");
   await Promise.resolve();
   await Promise.resolve();
-  assert.equal(actions[1][1], "mark_not_spam");
+  assert.deepEqual(actions[1], ["phoneblock", "mark_not_spam", {
+    number: "+49125", config_entry_id: "entry",
+  }]);
   actionButtons(card)[0].emit("click");
   assert.equal(key(card._dialog, "Escape").prevented, true);
   await Promise.resolve();

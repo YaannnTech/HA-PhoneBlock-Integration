@@ -4,7 +4,7 @@ import asyncio
 import logging
 import time
 from datetime import timedelta
-from typing import Any
+from typing import Any, TypedDict
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -12,6 +12,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import PhoneBlockClient, PhoneBlockError
 from .const import CONF_CALL_LIMIT, DEFAULT_CALL_LIMIT, DOMAIN
+from .numbers import format_numbers
 
 CALL_FIELDS = (
     "epoch_s",
@@ -26,6 +27,14 @@ CALL_FIELDS = (
     "range_votes",
 )
 _LOGGER = logging.getLogger(__name__)
+
+
+class _Status(TypedDict):
+    """Cache action availability and the configured country prefix."""
+
+    token_set: bool
+    phonebook_available: bool
+    dial_prefix: str | None
 
 
 class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -44,7 +53,7 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.client = client
         self._call_limit = entry.options.get(CONF_CALL_LIMIT, DEFAULT_CALL_LIMIT)
-        self._status: dict[str, bool] | None = None
+        self._status: _Status | None = None
         self._status_time = 0.0
         self._status_generation = 0
         self._fetched_generation = -1
@@ -73,6 +82,7 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 ):
                     generation = self._status_generation
                     status = await self.client.status()
+                    prefix = status.get("dial_prefix")
                     self._status = {
                         "token_set": bool(
                             status.get("phoneblock", {}).get("token_set")
@@ -80,17 +90,29 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         "phonebook_available": bool(
                             status.get("phonebook", {}).get("available")
                         ),
+                        "dial_prefix": (
+                            prefix
+                            if isinstance(prefix, str)
+                            and prefix
+                            and status.get("dial_prefix_set") is not False
+                            else None
+                        ),
                     }
                     self._status_time = time.monotonic()
                     self._fetched_generation = generation
-                return {
-                    "total": total,
-                    "calls": [
-                        {key: row.get(key) for key in CALL_FIELDS}
-                        for row in rows[: self._call_limit]
-                    ],
-                    **self._status,
-                }
+                calls = [
+                    {key: row.get(key) for key in CALL_FIELDS}
+                    for row in rows[: self._call_limit]
+                ]
+                display_numbers = await self.hass.async_add_executor_job(
+                    format_numbers,
+                    [call["number"] for call in calls],
+                    self._status["dial_prefix"],
+                    self.hass.config.country,
+                )
+                for call, display_number in zip(calls, display_numbers, strict=True):
+                    call["display_number"] = display_number
+                return {"total": total, "calls": calls, **self._status}
         except PhoneBlockError as err:
             if err.code == "access_protection":
                 raise UpdateFailed(

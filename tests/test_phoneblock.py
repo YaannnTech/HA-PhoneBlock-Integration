@@ -23,6 +23,7 @@ from custom_components.phoneblock.api import PhoneBlockClient, PhoneBlockError
 from custom_components.phoneblock.config_flow import normalize_host
 from custom_components.phoneblock.const import DOMAIN
 from custom_components.phoneblock.coordinator import PhoneBlockCoordinator
+from custom_components.phoneblock.numbers import format_numbers
 from tests.conftest import BASE, STATUS
 
 
@@ -227,6 +228,106 @@ async def test_app_flow(hass, aioclient_mock):
     assert result["data"] == {"kind": "app", "slug": "abc_phoneblock_dongle"}
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("030123450066", "+49 30 123450066"),
+        ("0012025550143", "+1 202-555-0143"),
+        ("+4930123450044", "+49 30 123450044"),
+        ("017612345678", "+49 176 12345678"),
+        ("04706538", "+49 4706 538"),
+        ("02244123456", "+49 2244 123456"),
+        ("+12025550143", "+1 202-555-0143"),
+        ("001234", "001234"),
+        ("+11234", "+11234"),
+        ("123", "+49 123"),
+        ("1", "1"),
+        ("anonymous", "anonymous"),
+        ("12abc34", "12abc34"),
+        ("", ""),
+        (None, ""),
+    ],
+)
+def test_format_numbers(raw, expected):
+    """Format possible numbers and retain unparseable caller IDs."""
+    assert format_numbers([raw], "+49", None) == [expected]
+
+
+@pytest.mark.parametrize(
+    ("prefix", "country", "raw", "expected"),
+    [
+        ("+1", "DE", "2025550143", "+1 202-555-0143"),
+        (None, "DE", "030123450066", "+49 30 123450066"),
+        ("", "DE", "030123450066", "+49 30 123450066"),
+        ("+999", "DE", "030123450066", "+49 30 123450066"),
+        ("+800", "DE", "030123450066", "+49 30 123450066"),
+        ("bad", "DE", "030123450066", "+49 30 123450066"),
+        (None, None, "030123450066", "030123450066"),
+        (None, None, "0012025550143", "+1 202-555-0143"),
+        (None, None, "+4930123450044", "+49 30 123450044"),
+    ],
+)
+def test_number_regions(prefix, country, raw, expected):
+    """Prefer a valid prefix, then the HA country, then international input only."""
+    assert format_numbers([raw], prefix, country) == [expected]
+
+
+@pytest.mark.parametrize(
+    ("prefix", "is_set", "country", "cached_prefix", "expected"),
+    [
+        ("+49", True, "US", "+49", "+49 30 123450066"),
+        ("+49", None, "US", "+49", "+49 30 123450066"),
+        ("+49", False, "US", None, "030123450066"),
+        ("", True, "DE", None, "+49 30 123450066"),
+        (None, True, None, None, "030123450066"),
+    ],
+)
+async def test_cached_dial_prefix(
+    hass, entry, prefix, is_set, country, cached_prefix, expected
+):
+    """Use cached status prefixes and keep raw numbers intact."""
+    status = {**STATUS, "dial_prefix": prefix}
+    if is_set is not None:
+        status["dial_prefix_set"] = is_set
+    client = SimpleNamespace(
+        calls=AsyncMock(
+            return_value={"total": 1, "calls": [{"number": "030123450066"}]}
+        ),
+        status=AsyncMock(return_value=status),
+    )
+    coordinator = PhoneBlockCoordinator(hass, entry, client)
+    with patch.object(hass.config, "country", country):
+        first = await coordinator._async_update_data()
+        second = await coordinator._async_update_data()
+    assert first["dial_prefix"] == cached_prefix
+    assert first["calls"][0]["number"] == "030123450066"
+    assert first["calls"][0]["display_number"] == expected
+    assert second["calls"] == first["calls"]
+    assert client.status.await_count == 1
+
+
+async def test_dial_prefix_refresh(hass, entry):
+    """Apply a changed prefix after status invalidation."""
+    client = SimpleNamespace(
+        calls=AsyncMock(return_value={"total": 1, "calls": [{"number": "2025550143"}]}),
+        status=AsyncMock(
+            side_effect=[
+                {**STATUS, "dial_prefix": "+49", "dial_prefix_set": True},
+                {**STATUS, "dial_prefix": "+1", "dial_prefix_set": True},
+            ]
+        ),
+    )
+    coordinator = PhoneBlockCoordinator(hass, entry, client)
+    with patch.object(hass.config, "country", None):
+        first = await coordinator._async_update_data()
+        coordinator.invalidate_status()
+        second = await coordinator._async_update_data()
+    assert first["calls"][0]["display_number"] != "+1 202-555-0143"
+    assert second["calls"][0]["display_number"] == "+1 202-555-0143"
+    assert second["dial_prefix"] == "+1"
+    assert client.status.await_count == 2
+
+
 async def test_calls_sensor(hass, entry, aioclient_mock):
     """Expose the total and trim private call data to 20 rows."""
     rows = [
@@ -250,6 +351,7 @@ async def test_calls_sensor(hass, entry, aioclient_mock):
     state = hass.states.get("sensor.phoneblock_calls")
     assert state.state == "25"
     assert len(state.attributes["calls"]) == 20
+    assert state.attributes["calls"][0]["display_number"] == "0"
     assert "secret" not in state.attributes["calls"][0]
     assert {
         key: state.attributes["calls"][0][key]

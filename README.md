@@ -51,6 +51,9 @@ notification. Rating buttons still require a linked PhoneBlock account.
 The sensor exposes the total number of listed calls and up to the configured
 number of recent calls. Call details are excluded from the Home Assistant
 recorder.
+Where possible, numbers are shown in international format using the dongle's
+country prefix or the Home Assistant country as a fallback, and actions use
+the number as the dongle reported it.
 
 ## Actions
 
