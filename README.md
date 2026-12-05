@@ -19,6 +19,22 @@ such as the ESP32-based [PhoneBlock dongle][dongle] or the
 
 This integration and its card work with all of them.
 
+## Why a card next to the dongle web UI?
+
+The dongle web UI is an admin interface. It has its own address, shows all
+settings and can be protected by a sign-in. Household members who only want to
+see who called rarely open it.
+
+In many homes, Home Assistant is the central interface for the whole house.
+Its dashboards run on a tablet on the wall or in the Home Assistant app on a
+mobile phone, and each household member can have their own account, often
+without admin rights. The card shows the recent calls where they already look.
+With one tap and a confirmation, they can mark a call as Spam or add it to the
+Whitelist, without access to the dongle settings. The calls are also available
+in Home Assistant for automations, for example notifications.
+
+The idea came from PhoneBlock issue [#844][issue-844].
+
 ## What it does
 
 - Shows recent calls in a Home Assistant sensor and the bundled dashboard card.
@@ -163,6 +179,7 @@ repository.
 
 [ha-app]: https://yaannntech.github.io/HA-Apps/phoneblock_dongle/
 [dongle]: https://phoneblock.net/phoneblock/dongle
+[issue-844]: https://github.com/haumacher/phoneblock/issues/844
 [market]: https://my.home-assistant.io/redirect/marketplace_repository/?owner=YaannnTech&repository=HA-PhoneBlock-Integration&category=integration
 [market-badge]: https://my.home-assistant.io/badges/marketplace_repository.svg
 [setup]: https://my.home-assistant.io/redirect/config_flow_start/?domain=phoneblock
