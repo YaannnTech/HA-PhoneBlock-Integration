@@ -1,4 +1,4 @@
-# PhoneBlock Dongle Integration for Home Assistant
+# PhoneBlock Integration for Home Assistant
 
 A Home Assistant integration with a dashboard card for PhoneBlock, whether it
 runs on a dongle, as the PhoneBlock Home Assistant app, in Docker or on Linux.
