@@ -135,6 +135,79 @@ The visual editor shows all options. See [The card](#the-card) for details.
 This button imports a ready-made automation that sends a notification after a
 call PhoneBlock let through. See [Notification blueprint](#notification-blueprint).
 
+## Entities
+
+All entities belong to one PhoneBlock device. Status values that are mainly
+useful for troubleshooting are in its Diagnostic section.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/device-light.png">
+  <img src="docs/device-dark.png" alt="PhoneBlock device entities" width="752">
+</picture>
+
+| Entity | Type | Meaning |
+| --- | --- | --- |
+| Calls | Sensor | Number of listed calls, with recent calls as attributes. |
+| Calls (all time) | Sensor | Counted calls, excluding test calls. |
+| Spam blocked (all time) | Sensor | Counted calls blocked by PhoneBlock. |
+| Legitimate (all time) | Sensor | Unblocked calls, excluding errors and tests. |
+| Errors (all time) | Sensor | Counted calls with an error assessment. |
+| Calls (session) | Diagnostic sensor | Calls since last restart or reset. |
+| Spam blocked (session) | Diagnostic sensor | Blocked since last restart or reset. |
+| Legitimate (session) | Diagnostic sensor | Legitimate since last restart or reset. |
+| Errors (session) | Diagnostic sensor | Errors since last restart or reset. |
+| Last call | Timestamp sensor | Newest call time and details for automations. |
+| Community blocklist | Sensor | Number of entries in the community blocklist. |
+| Personal blocklist | Sensor | Number of entries in the personal blocklist. |
+| Last blocklist check | Timestamp sensor | Time of the last blocklist sync attempt. |
+| SIP registration | Binary sensor | On while registered with the router. |
+| Account | Binary sensor | On when no account is linked or it is rejected. |
+| Blocklist update | Binary sensor | On when the last blocklist update failed. |
+
+### Last call
+
+The Last call sensor holds the time of the newest call. Its attributes describe
+the call and can be used in automations:
+
+| Attribute | Meaning |
+| --- | --- |
+| `seq` | Sequence number of the call in PhoneBlock. |
+| `number` | Raw number from PhoneBlock, for the Spam and Whitelist actions. |
+| `display_number` | Number in international format where possible. |
+| `display` | Caller display text from the router, for example a contact name. |
+| `assessment` | Verdict of PhoneBlock, for example `spam_list`. |
+| `blocked` | `true` if the call was blocked as spam. |
+
+The sensor updates within 60 seconds of a call. Its attributes are kept in the
+Home Assistant history.
+
+### Call counters
+
+The integration has two sets of counters. All-time counters come from the call
+list and count each call once. They survive PhoneBlock and Home Assistant
+restarts. At first use, they start with the calls PhoneBlock still lists:
+Up to 200, or 50 on ESP32 dongles with 4 MB flash. Older calls are no longer
+listed and are not included. From then on, every listed call is counted. Calls
+are missed if they are not listed (for example contacts, when the web UI is set
+not to list known callers), are cleared from the list before Home Assistant
+fetches it, or are pushed out of the list while Home Assistant is offline.
+
+Session counters are the same four counters shown in the PhoneBlock web UI.
+They count since PhoneBlock last restarted or since "reset all counters"
+in the web UI, so they differ from the all-time numbers. In both sets, as in
+the web UI, legitimate includes unknown callers but not blocked calls or errors.
+
+A Statistic card can show spam blocked this week:
+
+```yaml
+type: statistic
+entity: sensor.phoneblock_spam_blocked_all_time
+period:
+  calendar:
+    period: week
+stat_type: change
+```
+
 ## The card
 
 Add `PhoneBlock Recent Calls` from the card picker and configure it with the
@@ -227,79 +300,6 @@ The integration polls every 60 seconds and shows only the newest listed call,
 so a notification can come up to a minute late, and when several calls arrive
 between two polls, only the newest one gets a notification. The texts are in
 English.
-
-## Entities
-
-All entities belong to one PhoneBlock device. Status values that are mainly
-useful for troubleshooting are in its Diagnostic section.
-
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/device-light.png">
-  <img src="docs/device-dark.png" alt="PhoneBlock device entities" width="752">
-</picture>
-
-| Entity | Type | Meaning |
-| --- | --- | --- |
-| Calls | Sensor | Number of listed calls, with recent calls as attributes. |
-| Calls (all time) | Sensor | Counted calls, excluding test calls. |
-| Spam blocked (all time) | Sensor | Counted calls blocked by PhoneBlock. |
-| Legitimate (all time) | Sensor | Unblocked calls, excluding errors and tests. |
-| Errors (all time) | Sensor | Counted calls with an error assessment. |
-| Calls (session) | Diagnostic sensor | Calls since last restart or reset. |
-| Spam blocked (session) | Diagnostic sensor | Blocked since last restart or reset. |
-| Legitimate (session) | Diagnostic sensor | Legitimate since last restart or reset. |
-| Errors (session) | Diagnostic sensor | Errors since last restart or reset. |
-| Last call | Timestamp sensor | Newest call time and details for automations. |
-| Community blocklist | Sensor | Number of entries in the community blocklist. |
-| Personal blocklist | Sensor | Number of entries in the personal blocklist. |
-| Last blocklist check | Timestamp sensor | Time of the last blocklist sync attempt. |
-| SIP registration | Binary sensor | On while registered with the router. |
-| Account | Binary sensor | On when no account is linked or it is rejected. |
-| Blocklist update | Binary sensor | On when the last blocklist update failed. |
-
-### Last call
-
-The Last call sensor holds the time of the newest call. Its attributes describe
-the call and can be used in automations:
-
-| Attribute | Meaning |
-| --- | --- |
-| `seq` | Sequence number of the call in PhoneBlock. |
-| `number` | Raw number from PhoneBlock, for the Spam and Whitelist actions. |
-| `display_number` | Number in international format where possible. |
-| `display` | Caller display text from the router, for example a contact name. |
-| `assessment` | Verdict of PhoneBlock, for example `spam_list`. |
-| `blocked` | `true` if the call was blocked as spam. |
-
-The sensor updates within 60 seconds of a call. Its attributes are kept in the
-Home Assistant history.
-
-### Call counters
-
-The integration has two sets of counters. All-time counters come from the call
-list and count each call once. They survive PhoneBlock and Home Assistant
-restarts. At first use, they start with the calls PhoneBlock still lists:
-Up to 200, or 50 on ESP32 dongles with 4 MB flash. Older calls are no longer
-listed and are not included. From then on, every listed call is counted. Calls
-are missed if they are not listed (for example contacts, when the web UI is set
-not to list known callers), are cleared from the list before Home Assistant
-fetches it, or are pushed out of the list while Home Assistant is offline.
-
-Session counters are the same four counters shown in the PhoneBlock web UI.
-They count since PhoneBlock last restarted or since "reset all counters"
-in the web UI, so they differ from the all-time numbers. In both sets, as in
-the web UI, legitimate includes unknown callers but not blocked calls or errors.
-
-A Statistic card can show spam blocked this week:
-
-```yaml
-type: statistic
-entity: sensor.phoneblock_spam_blocked_all_time
-period:
-  calendar:
-    period: week
-stat_type: change
-```
 
 ## Diagnostics
 
