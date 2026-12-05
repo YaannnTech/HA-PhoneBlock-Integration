@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+- Adds call counters for Home Assistant long-term statistics.
+- Adds SIP, account and blocklist status entities and firmware version
+  information.
+- Adds Repairs warnings for persistent SIP registration and account problems.
+- Fetches status on every refresh.
+
 ## 0.1.0 (unreleased)
 
 - Adds a local PhoneBlock call sensor and bundled dashboard card.

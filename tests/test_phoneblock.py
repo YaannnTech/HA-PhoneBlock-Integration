@@ -3,6 +3,8 @@
 import asyncio
 import hashlib
 import subprocess
+from copy import deepcopy
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, call, patch
 
@@ -16,6 +18,9 @@ from homeassistant.exceptions import (
     HomeAssistantError,
     ServiceValidationError,
 )
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -307,7 +312,7 @@ async def test_cached_dial_prefix(
     assert first["calls"][0]["number"] == "030123450066"
     assert first["calls"][0]["display_number"] == expected
     assert second["calls"] == first["calls"]
-    assert client.status.await_count == 1
+    assert client.status.await_count == 2
 
 
 async def test_calls_change_detection(hass, entry):
@@ -785,7 +790,7 @@ async def test_overlapping_actions_refresh_latest_calls(hass, entry, api_mock):
 
 
 async def test_status_polling(hass, entry):
-    """Poll calls each time and status on expiry or successful actions."""
+    """Poll calls and status on every refresh."""
     client = SimpleNamespace(
         calls=AsyncMock(return_value={"total": 0, "calls": []}),
         status=AsyncMock(return_value=STATUS),
@@ -796,15 +801,15 @@ async def test_status_polling(hass, entry):
         assert (await coordinator._async_update_data())["token_set"] is True
         clock.now = 599
         await coordinator._async_update_data()
-        assert client.status.await_count == 1
+        assert client.status.await_count == 2
         clock.now = 600
         await coordinator._async_update_data()
-        assert client.status.await_count == 2
+        assert client.status.await_count == 3
         coordinator.invalidate_status()
         await coordinator._async_update_data()
-        assert client.status.await_count == 3
+        assert client.status.await_count == 4
         await coordinator._async_update_data()
-        assert client.status.await_count == 3
+        assert client.status.await_count == 5
     assert client.calls.await_args_list == [
         call(1),
         call(100),
@@ -832,6 +837,239 @@ async def test_status_invalidation_during_fetch(hass, entry):
     await coordinator._async_update_data()
     await coordinator._async_update_data()
     assert client.status.await_count == 2
+
+
+def _entity_state(hass, entry, platform, key):
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id(
+        platform, DOMAIN, f"{entry.entry_id}_{key}"
+    )
+    assert entity_id is not None
+    return hass.states.get(entity_id)
+
+
+async def test_status_entities_and_firmware(hass, entry, api_mock):
+    """Expose status values and update the device version when it changes."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    coordinator = entry.runtime_data
+    states = {
+        key: _entity_state(hass, entry, "sensor", key)
+        for key in (
+            "spam_blocked",
+            "legitimate_calls",
+            "call_errors",
+            "community_blocklist_size",
+            "personal_blocklist_size",
+            "last_blocklist_update",
+        )
+    }
+    assert [states[key].state for key in states if key != "last_blocklist_update"] == [
+        "0",
+        "1",
+        "0",
+        "5547",
+        "18",
+    ]
+    expected = datetime.fromtimestamp((1796489473 - 55978) // 60 * 60, UTC)
+    assert datetime.fromisoformat(states["last_blocklist_update"].state) == expected
+    for key in ("spam_blocked", "legitimate_calls", "call_errors"):
+        assert states[key].attributes["state_class"] == "total_increasing"
+        assert "unit_of_measurement" not in states[key].attributes
+    for key in ("community_blocklist_size", "personal_blocklist_size"):
+        assert states[key].attributes["state_class"] == "measurement"
+    assert states["last_blocklist_update"].attributes["device_class"] == "timestamp"
+    entity_registry = er.async_get(hass)
+    for key in (
+        "community_blocklist_size",
+        "personal_blocklist_size",
+        "last_blocklist_update",
+    ):
+        entity_id = entity_registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{entry.entry_id}_{key}"
+        )
+        assert entity_registry.async_get(entity_id).entity_category == "diagnostic"
+    assert _entity_state(hass, entry, "binary_sensor", "sip_registration").state == "on"
+    assert _entity_state(hass, entry, "binary_sensor", "account").state == "off"
+    assert (
+        _entity_state(hass, entry, "binary_sensor", "blocklist_update").state == "off"
+    )
+    calls = _entity_state(hass, entry, "sensor", "calls")
+    assert "counters" not in calls.attributes
+    assert "sip" not in calls.attributes
+    device = next(
+        device
+        for device in dr.async_entries_for_config_entry(
+            dr.async_get(hass), entry.entry_id
+        )
+        if (DOMAIN, entry.entry_id) in device.identifiers
+    )
+    assert device.sw_version == "2.0.2"
+
+    updated = deepcopy(STATUS)
+    updated["firmware_version"] = "2.1.0"
+    updated["counters"]["legitimate"] = 0
+    updated["blocklist"]["last_ok"] = False
+    coordinator.client.status = AsyncMock(return_value=updated)
+    await coordinator.async_refresh()
+    state = _entity_state(hass, entry, "sensor", "legitimate_calls")
+    assert state.state == "0"
+    assert state.attributes["state_class"] == "total_increasing"
+    assert _entity_state(hass, entry, "binary_sensor", "blocklist_update").state == "on"
+    assert dr.async_get(hass).async_get(device.id).sw_version == "2.1.0"
+
+
+@pytest.mark.parametrize(
+    ("token_set", "token_ok", "expected"),
+    [
+        (False, None, "on"),
+        (None, False, "on"),
+        (True, None, "unknown"),
+        (None, True, "unknown"),
+        (True, True, "off"),
+    ],
+)
+async def test_account_partial_status(
+    hass, entry, api_mock, token_set, token_ok, expected
+):
+    """Distinguish definite account problems from incomplete status."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    status = deepcopy(STATUS)
+    status["phoneblock"] = {"token_set": token_set, "token_ok": token_ok}
+    entry.runtime_data.client.status = AsyncMock(return_value=status)
+    await entry.runtime_data.async_refresh()
+    assert _entity_state(hass, entry, "binary_sensor", "account").state == expected
+
+
+async def test_blocklist_timestamp_precision_and_overflow(hass, entry, api_mock):
+    """Round timestamps down to a minute and reject out-of-range values."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    coordinator = entry.runtime_data
+    before = _entity_state(hass, entry, "sensor", "last_blocklist_update").state
+    status = deepcopy(STATUS)
+    status["time"]["epoch_s"] += 1
+    coordinator.client.status = AsyncMock(return_value=status)
+    await coordinator.async_refresh()
+    assert _entity_state(hass, entry, "sensor", "last_blocklist_update").state == before
+    status["time"]["epoch_s"] = 10**30
+    await coordinator.async_refresh()
+    assert (
+        _entity_state(hass, entry, "sensor", "last_blocklist_update").state == "unknown"
+    )
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        {},
+        {
+            "sip": [],
+            "phoneblock": "bad",
+            "blocklist": 1,
+            "counters": None,
+            "time": [],
+            "firmware_version": 1,
+        },
+        {
+            "sip": {"registered": 1},
+            "phoneblock": {"token_set": "yes", "token_ok": 0},
+            "blocklist": {
+                "ever_ran": 1,
+                "last_ok": "yes",
+                "community_size": True,
+                "personal_size": "18",
+                "last_ago_s": -1,
+            },
+            "time": {"valid": True, "epoch_s": 1796489473},
+            "counters": {"spam_blocked": -1, "legitimate": True, "errors": "0"},
+            "firmware_version": None,
+        },
+        {
+            **STATUS,
+            "time": {"valid": False, "epoch_s": 1796489473},
+            "blocklist": {**STATUS["blocklist"], "last_ago_s": -1},
+        },
+    ],
+)
+async def test_invalid_status_fields(hass, entry, api_mock, status):
+    """Treat absent or invalid fields as unknown without rejecting the poll."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    entry.runtime_data.client.status = AsyncMock(return_value=status)
+    await entry.runtime_data.async_refresh()
+    assert (
+        _entity_state(hass, entry, "sensor", "last_blocklist_update").state == "unknown"
+    )
+    if "counters" not in status or status["counters"] != STATUS["counters"]:
+        for key in (
+            "spam_blocked",
+            "legitimate_calls",
+            "call_errors",
+            "community_blocklist_size",
+            "personal_blocklist_size",
+        ):
+            assert _entity_state(hass, entry, "sensor", key).state == "unknown"
+        for key in ("sip_registration", "account", "blocklist_update"):
+            assert _entity_state(hass, entry, "binary_sensor", key).state == "unknown"
+
+
+async def test_repairs_consecutive_polls_and_unload(hass, entry, api_mock):
+    """Create issues after two bad polls, preserve on failure, and clear them."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    coordinator = entry.runtime_data
+    registry = ir.async_get(hass)
+    bad = deepcopy(STATUS)
+    bad["sip"]["registered"] = False
+    bad["phoneblock"]["token_ok"] = False
+    coordinator.client.status = AsyncMock(return_value=bad)
+
+    def issue(key):
+        return registry.async_get_issue(DOMAIN, f"{key}_{entry.entry_id}")
+
+    await coordinator.async_refresh()
+    assert issue("sip_not_registered") is None
+    assert issue("account_problem") is None
+    coordinator.client.status.side_effect = PhoneBlockError("cannot_connect")
+    await coordinator.async_refresh()
+    assert issue("sip_not_registered") is None
+    coordinator.client.status.side_effect = None
+    await coordinator.async_refresh()
+    assert issue("sip_not_registered") is not None
+    assert issue("account_problem") is not None
+    assert (
+        _entity_state(hass, entry, "binary_sensor", "sip_registration").state == "off"
+    )
+    assert _entity_state(hass, entry, "binary_sensor", "account").state == "on"
+
+    coordinator.client.status.return_value = STATUS
+    await coordinator.async_refresh()
+    assert issue("sip_not_registered") is None
+    assert issue("account_problem") is None
+    coordinator.client.status.return_value = bad
+    await coordinator.async_refresh()
+    await coordinator.async_refresh()
+    assert issue("sip_not_registered") is not None
+    assert issue("account_problem") is not None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert issue("sip_not_registered") is None
+    assert issue("account_problem") is None
+
+
+async def test_repairs_unknown_breaks_bad_sequence(hass, entry, api_mock):
+    """Unknown values interrupt consecutive bad polls without clearing issues."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    coordinator = entry.runtime_data
+    registry = ir.async_get(hass)
+    bad = deepcopy(STATUS)
+    bad["sip"]["registered"] = False
+    bad["phoneblock"]["token_set"] = False
+    coordinator.client.status = AsyncMock(side_effect=[bad, {}, bad, bad, {}])
+    for _ in range(3):
+        await coordinator.async_refresh()
+    for key in ("sip_not_registered", "account_problem"):
+        assert registry.async_get_issue(DOMAIN, f"{key}_{entry.entry_id}") is None
+    await coordinator.async_refresh()
+    await coordinator.async_refresh()
+    for key in ("sip_not_registered", "account_problem"):
+        assert registry.async_get_issue(DOMAIN, f"{key}_{entry.entry_id}") is not None
 
 
 async def test_concurrent_status_fetches_are_ordered(hass, entry):

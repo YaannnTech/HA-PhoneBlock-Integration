@@ -32,7 +32,34 @@
   "selector": {
     "kind": {"options": {"app": "Home Assistant App", "device": "Ger\u00e4t im Netzwerk"}}
   },
-  "entity": {"sensor": {"calls": {"name": "Anrufe"}}},
+  "entity": {
+    "sensor": {
+      "calls": {"name": "Anrufe"},
+      "spam_blocked": {"name": "Blockierte Spam-Anrufe"},
+      "legitimate_calls": {"name": "Legitime Anrufe"},
+      "call_errors": {"name": "Anruffehler"},
+      "community_blocklist_size": {"name": "Community-Blockliste"},
+      "personal_blocklist_size": {"name": "Persönliche Blockliste"},
+      "last_blocklist_update": {"name": "Letzte Blocklisten-Aktualisierung"}
+    },
+    "binary_sensor": {
+      "sip_registration": {"name": "SIP-Registrierung"},
+      "account": {"name": "PhoneBlock-Konto"},
+      "blocklist_update": {"name": "Blocklisten-Aktualisierung"}
+    }
+  },
+  "issues": {
+    "sip_not_registered": {
+      "title": "SIP-Registrierung nicht verfügbar",
+      "description":
+        "Der Dongle ist nicht beim SIP-Server registriert. Prüfe die Weboberfläche und die SIP-Verbindung."
+    },
+    "account_problem": {
+      "title": "Problem mit dem PhoneBlock-Konto",
+      "description":
+        "Spam und Whitelist brauchen ein PhoneBlock-Konto. Verknüpfe es in der Dongle-Weboberfläche."
+    }
+  },
   "exceptions": {
     "access_protection": {"message": "Den Zugangsschutz in der Dongle-Weboberfl\u00e4che ausschalten."},
     "app_too_old": {"message": "Aktualisiere die PhoneBlock-App auf 2.0.2.2 oder neuer."},

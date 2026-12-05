@@ -10,8 +10,21 @@ from custom_components.phoneblock.const import DOMAIN
 
 BASE = "http://phoneblock.test"
 STATUS = {
-    "phoneblock": {"token_set": True},
+    "firmware_version": "2.0.2",
+    "sip": {"registered": True},
+    "phoneblock": {"token_set": True, "token_ok": True},
     "phonebook": {"available": False},
+    "blocklist": {
+        "ever_ran": True,
+        "last_ok": True,
+        "community_size": 5547,
+        "personal_size": 18,
+        "last_ago_s": 55978,
+    },
+    "time": {"valid": True, "epoch_s": 1796489473},
+    "counters": {"spam_blocked": 0, "legitimate": 1, "errors": 0},
+    "dial_prefix": "+49",
+    "dial_prefix_set": True,
 }
 
 

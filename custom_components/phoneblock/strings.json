@@ -32,7 +32,34 @@
   "selector": {
     "kind": {"options": {"app": "Home Assistant app", "device": "Device on the network"}}
   },
-  "entity": {"sensor": {"calls": {"name": "Calls"}}},
+  "entity": {
+    "sensor": {
+      "calls": {"name": "Calls"},
+      "spam_blocked": {"name": "Spam calls blocked"},
+      "legitimate_calls": {"name": "Legitimate calls"},
+      "call_errors": {"name": "Call errors"},
+      "community_blocklist_size": {"name": "Community blocklist"},
+      "personal_blocklist_size": {"name": "Personal blocklist"},
+      "last_blocklist_update": {"name": "Last blocklist update"}
+    },
+    "binary_sensor": {
+      "sip_registration": {"name": "SIP registration"},
+      "account": {"name": "PhoneBlock account"},
+      "blocklist_update": {"name": "Blocklist update"}
+    }
+  },
+  "issues": {
+    "sip_not_registered": {
+      "title": "SIP registration unavailable",
+      "description":
+        "The dongle is not registered with its SIP server. Check the dongle web UI and SIP connection."
+    },
+    "account_problem": {
+      "title": "PhoneBlock account problem",
+      "description":
+        "Spam / Whitelist need a linked PhoneBlock account on the dongle. Link it in the dongle web UI."
+    }
+  },
   "exceptions": {
     "access_protection": {"message": "Turn off access protection in the dongle web UI."},
     "app_too_old": {"message": "Update the PhoneBlock app to 2.0.2.2 or newer."},

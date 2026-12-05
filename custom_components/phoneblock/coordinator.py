@@ -3,11 +3,13 @@
 import asyncio
 import logging
 import time
-from datetime import timedelta
-from typing import Any, TypedDict
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import PhoneBlockClient, PhoneBlockError
@@ -29,12 +31,83 @@ _LOGGER = logging.getLogger(__name__)
 FULL_REFRESH_SECONDS = 900
 
 
-class _Status(TypedDict):
-    """Cache action availability and the configured country prefix."""
+def _section(data: dict[str, Any], key: str) -> dict[str, Any]:
+    value = data.get(key)
+    return value if isinstance(value, dict) else {}
 
-    token_set: bool
-    phonebook_available: bool
-    dial_prefix: str | None
+
+def _boolean(data: dict[str, Any], key: str) -> bool | None:
+    value = data.get(key)
+    return value if isinstance(value, bool) else None
+
+
+def _integer(data: dict[str, Any], key: str) -> int | None:
+    value = data.get(key)
+    return value if type(value) is int else None
+
+
+def _account_problem(status: dict[str, Any]) -> bool | None:
+    phoneblock = status["phoneblock"]
+    values = (phoneblock["token_set"], phoneblock["token_ok"])
+    if False in values:
+        return True
+    return False if all(value is True for value in values) else None
+
+
+def _parse_status(status: dict[str, Any]) -> dict[str, Any]:
+    phoneblock = _section(status, "phoneblock")
+    phonebook = _section(status, "phonebook")
+    sip = _section(status, "sip")
+    blocklist = _section(status, "blocklist")
+    counters = _section(status, "counters")
+    clock = _section(status, "time")
+    prefix = status.get("dial_prefix")
+    version = status.get("firmware_version")
+    epoch = _integer(clock, "epoch_s")
+    age = _integer(blocklist, "last_ago_s")
+    last_update = None
+    if (
+        _boolean(clock, "valid") is True
+        and epoch is not None
+        and age is not None
+        and age >= 0
+    ):
+        try:
+            last_update = datetime.fromtimestamp(((epoch - age) // 60) * 60, UTC)
+        except (OverflowError, OSError, ValueError):
+            pass
+    return {
+        "token_set": bool(phoneblock.get("token_set")),
+        "phonebook_available": bool(phonebook.get("available")),
+        "dial_prefix": (
+            prefix
+            if isinstance(prefix, str)
+            and prefix
+            and status.get("dial_prefix_set") is not False
+            else None
+        ),
+        "phoneblock": {
+            "token_set": _boolean(phoneblock, "token_set"),
+            "token_ok": _boolean(phoneblock, "token_ok"),
+        },
+        "sip": {"registered": _boolean(sip, "registered")},
+        "blocklist": {
+            "ever_ran": _boolean(blocklist, "ever_ran"),
+            "last_ok": _boolean(blocklist, "last_ok"),
+            "community_size": _integer(blocklist, "community_size"),
+            "personal_size": _integer(blocklist, "personal_size"),
+            "last_update": last_update,
+        },
+        "counters": {
+            key: (
+                value
+                if (value := _integer(counters, key)) is not None and value >= 0
+                else None
+            )
+            for key in ("spam_blocked", "legitimate", "errors")
+        },
+        "firmware_version": version if isinstance(version, str) else None,
+    }
 
 
 class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -53,8 +126,9 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             always_update=False,
         )
         self.client = client
-        self._status: _Status | None = None
-        self._status_time = 0.0
+        self._status: dict[str, Any] | None = None
+        self._entry_id = entry.entry_id
+        self._bad_polls = {"sip_not_registered": 0, "account_problem": 0}
         self._status_generation = 0
         self._fetched_generation = -1
         self._last_seq: Any = None
@@ -106,34 +180,9 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     rows = None
                     total = previous_data["total"]
                     fetched_at = previous_data["fetched_at"]
-                refresh_status = (
-                    self._status is None
-                    or time.monotonic() - self._status_time >= 600
-                    or self._fetched_generation != self._status_generation
-                )
-                if refresh_status:
-                    generation = self._status_generation
-                    status = await self.client.status()
-                    prefix = status.get("dial_prefix")
-                    self._status = {
-                        "token_set": bool(
-                            status.get("phoneblock", {}).get("token_set")
-                        ),
-                        "phonebook_available": bool(
-                            status.get("phonebook", {}).get("available")
-                        ),
-                        "dial_prefix": (
-                            prefix
-                            if isinstance(prefix, str)
-                            and prefix
-                            and status.get("dial_prefix_set") is not False
-                            else None
-                        ),
-                    }
-                    self._status_time = time.monotonic()
-                    self._fetched_generation = generation
-                if not full_fetch and not refresh_status:
-                    return previous_data
+                generation = self._status_generation
+                status = _parse_status(await self.client.status())
+                previous_status = self._status
                 if full_fetch:
                     call_rows = [
                         {key: row.get(key) for key in CALL_FIELDS}
@@ -141,11 +190,13 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     ]
                 else:
                     call_rows = [dict(call) for call in previous_data["calls"]]
-                if full_fetch or refresh_status:
+                if full_fetch or previous_status is None or (
+                    status["dial_prefix"] != previous_status["dial_prefix"]
+                ):
                     display_numbers = await self.hass.async_add_executor_job(
                         format_numbers,
                         [call["number"] for call in call_rows],
-                        self._status["dial_prefix"],
+                        status["dial_prefix"],
                         self.hass.config.country,
                     )
                     for call, display_number in zip(
@@ -156,8 +207,14 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "total": total,
                     "calls": call_rows,
                     "fetched_at": fetched_at,
-                    **self._status,
+                    **status,
                 }
+                self._status = status
+                self._fetched_generation = generation
+                self._update_issues(status)
+                self._update_firmware(status["firmware_version"])
+                if data == previous_data:
+                    data = previous_data
                 self._last_data = data
                 if full_fetch:
                     self._last_seq = seq
@@ -178,6 +235,41 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise UpdateFailed(f"PhoneBlock: {err}") from err
         except AttributeError as err:
             raise UpdateFailed(f"PhoneBlock: {err}") from err
+
+    def _update_issues(self, status: dict[str, Any]) -> None:
+        registered = status["sip"]["registered"]
+        conditions = {
+            "sip_not_registered": None if registered is None else not registered,
+            "account_problem": _account_problem(status),
+        }
+        for key, problem in conditions.items():
+            issue_id = f"{key}_{self._entry_id}"
+            if problem is True:
+                self._bad_polls[key] += 1
+                if self._bad_polls[key] >= 2:
+                    ir.async_create_issue(
+                        self.hass,
+                        DOMAIN,
+                        issue_id,
+                        is_fixable=False,
+                        severity=ir.IssueSeverity.WARNING,
+                        translation_key=key,
+                    )
+            else:
+                self._bad_polls[key] = 0
+                if problem is False:
+                    ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+
+    def _update_firmware(self, version: str | None) -> None:
+        if version is None:
+            return
+        registry = dr.async_get(self.hass)
+        for device in dr.async_entries_for_config_entry(registry, self._entry_id):
+            if (
+                (DOMAIN, self._entry_id) in device.identifiers
+                and device.sw_version != version
+            ):
+                registry.async_update_device(device.id, sw_version=version)
 
     @staticmethod
     def _validate_calls(

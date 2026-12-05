@@ -39,6 +39,7 @@ The idea came from PhoneBlock issue [#844][issue-844].
 ## What it does
 
 - Shows recent calls in a Home Assistant sensor and the bundled dashboard card.
+- Exposes call counters and status entities, and reports account and SIP problems.
 - Offers Spam and Whitelist actions in the card and as Home Assistant services.
 - Works with the PhoneBlock Home Assistant app or a dongle on the network.
 - Connects to the local dongle API only and does not contact phoneblock.net
@@ -76,6 +77,30 @@ and select `PhoneBlock`.
 Choose `Home Assistant app` to find the app automatically, or choose
 `Device on the network` and enter the
 `Host or IP address, optionally with port`.
+
+## Entities
+
+| Entity | Type | Meaning |
+| --- | --- | --- |
+| Calls | Sensor | Number of listed calls, with recent calls as attributes. |
+| Spam calls blocked | Sensor | Spam calls blocked by the dongle. |
+| Legitimate calls | Sensor | Legitimate calls counted by the dongle. |
+| Call errors | Sensor | Call errors counted by the dongle. |
+| Community blocklist | Sensor | Number of entries in the community blocklist. |
+| Personal blocklist | Sensor | Number of entries in the personal blocklist. |
+| Last blocklist update | Timestamp sensor | Time of the last blocklist update. |
+| SIP registration | Connectivity binary sensor | Whether SIP is registered. |
+| PhoneBlock account | Problem binary sensor | Whether the account has a problem. |
+| Blocklist update | Problem binary sensor | Whether the last update failed. |
+
+The call counters come from the dongle and reset when it restarts. Home Assistant
+long-term statistics keep counting across resets.
+
+## Repairs
+
+Home Assistant raises a warning if SIP registration or the PhoneBlock account
+has a problem for two consecutive status polls. The warning clears on recovery.
+Rating actions need an account linked in the dongle web UI.
 
 ## The card
 
@@ -168,9 +193,8 @@ attributes to Home Assistant users who can read the sensor.
 
 ## Roadmap
 
-- Status sensors and events.
+- Events.
 - Diagnostics and additional device information.
-- Call counters as long-term statistics. The dongle resets its counters on restart.
 
 ## License
 

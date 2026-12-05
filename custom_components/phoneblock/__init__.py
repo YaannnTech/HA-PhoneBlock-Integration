@@ -15,6 +15,7 @@ from homeassistant.exceptions import (
     ServiceValidationError,
 )
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import PhoneBlockClient, PhoneBlockError
@@ -22,7 +23,7 @@ from .const import CONF_KIND, CONF_SLUG, DOMAIN, KIND_APP
 from .coordinator import PhoneBlockCoordinator
 from .supervisor import app_url
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 CARD_PATH = Path(__file__).parent / "frontend" / "phoneblock-calls-card.js"
 ERROR_CODES = {
     "access_protection",
@@ -161,4 +162,17 @@ async def _async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload the entities and release the coordinator."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    _delete_issues(hass, entry)
+    return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove issues belonging to the deleted entry."""
+    _delete_issues(hass, entry)
+
+
+def _delete_issues(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    for key in ("sip_not_registered", "account_problem"):
+        ir.async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
