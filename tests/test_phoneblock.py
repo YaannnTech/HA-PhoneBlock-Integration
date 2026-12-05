@@ -161,7 +161,6 @@ async def test_forbidden_client_and_setup(hass, aioclient_mock, is_app, key):
     """Map a non-JSON 403 by connection type and preserve it in setup."""
     aioclient_mock.get(f"{BASE}/api/status", status=403, text="Forbidden")
     aioclient_mock.get(f"{BASE}/api/calls?limit=1", json={"total": 0, "calls": []})
-    aioclient_mock.get(f"{BASE}/api/calls?limit=100", json={"total": 0, "calls": []})
     aioclient_mock.get(f"{BASE}/api/calls?limit=200", json={"total": 0, "calls": []})
     client = PhoneBlockClient(async_get_clientsession(hass), BASE, is_app=is_app)
     with pytest.raises(PhoneBlockError, match=key):
@@ -342,7 +341,7 @@ async def test_calls_change_detection(hass, entry):
         call(1),
         call(200),
         call(1),
-        call(100),
+        call(200),
     ]
 
 
@@ -368,7 +367,7 @@ async def test_calls_cleared_on_device(hass, entry):
         call(1),
         call(200),
         call(1),
-        call(100),
+        call(200),
     ]
 
 
@@ -393,7 +392,7 @@ async def test_calls_sequence_reset_fetches_full_list(hass, entry):
         call(1),
         call(200),
         call(1),
-        call(100),
+        call(200),
     ]
 
 
@@ -420,9 +419,9 @@ async def test_missing_call_sequence_fetches_full_list_each_time(hass, entry):
         call(1),
         call(200),
         call(1),
-        call(100),
+        call(200),
         call(1),
-        call(100),
+        call(200),
     ]
 
 
@@ -490,7 +489,7 @@ async def test_full_refresh_after_fifteen_minutes(hass, entry, aioclient_mock):
     coordinator.client.calls.reset_mock()
     coordinator._full_time -= 2
     await coordinator.async_refresh()
-    assert coordinator.client.calls.await_args_list == [call(1), call(100)]
+    assert coordinator.client.calls.await_args_list == [call(1), call(200)]
 
 
 async def test_dial_prefix_refresh(hass, entry):
@@ -530,7 +529,7 @@ async def test_sensor_preserves_fetch_time_on_status_refresh(
         f"{BASE}/api/calls?limit=1", json={"total": 1, "calls": [{"seq": 5}]}
     )
     aioclient_mock.get(
-        f"{BASE}/api/calls?limit=100",
+        f"{BASE}/api/calls?limit=200",
         json={"total": 1, "calls": [{"seq": 5, "number": "123", "age_s": 120}]},
     )
     aioclient_mock.get(
@@ -648,7 +647,7 @@ async def test_service_success(hass, entry, api_mock, service, path):
     await hass.services.async_call(
         DOMAIN, service, {"number": "+491234"}, blocking=True
     )
-    assert coordinator.client.calls.await_args_list == [call(1), call(100)]
+    assert coordinator.client.calls.await_args_list == [call(1), call(200)]
     assert coordinator._status_generation == 1
     request = next(
         call for call in api_mock.mock_calls if str(call[1]) == f"{BASE}{path}"
@@ -750,7 +749,7 @@ async def test_overlapping_actions_refresh_latest_calls(hass, entry, api_mock):
 
     async def calls(limit):
         snapshot = rating
-        if limit == 100 and not full_started.is_set():
+        if limit == 200 and not full_started.is_set():
             full_started.set()
             await release_full.wait()
         return {
@@ -783,9 +782,9 @@ async def test_overlapping_actions_refresh_latest_calls(hass, entry, api_mock):
             await asyncio.wait_for(asyncio.gather(first, second), 2)
             assert fetch_calls.await_args_list == [
                 call(1),
-                call(100),
+                call(200),
                 call(1),
-                call(100),
+                call(200),
             ]
             assert coordinator.data["calls"][0]["assessment"] == "new"
         finally:
@@ -917,45 +916,109 @@ async def test_call_counters_seed_refresh_and_reload(hass, entry, aioclient_mock
     assert await store.async_load() is None
 
 
-async def test_counter_gap_refetch_and_reset(hass, entry, caplog):
-    """Refetch gaps, count retained rows, and preserve totals on a sequence reset."""
+ZERO = {"last_seq": 0, "all": 0, "blocked": 0, "let_through": 0, "errors": 0}
+
+
+async def test_counter_gap_and_reset(hass, entry, caplog):
+    """Log a gap once, count what is listed, and keep totals on a sequence reset."""
     client = SimpleNamespace(calls=AsyncMock(), status=AsyncMock(return_value=STATUS))
     coordinator = PhoneBlockCoordinator(hass, entry, client)
-    coordinator.counters = {
-        "last_seq": 1,
-        "all": 1,
-        "blocked": 0,
-        "let_through": 1,
-        "errors": 0,
-    }
-    rows = [{"seq": seq, "assessment": "spam"} for seq in range(250, 50, -1)]
+    coordinator.counters = {**ZERO, "last_seq": 1, "all": 1, "let_through": 1}
+    rows = [{"seq": seq, "assessment": "spam"} for seq in range(250, 200, -1)]
     client.calls.side_effect = [
-        {"total": 200, "calls": rows[:1]},
-        {"total": 200, "calls": rows[:100]},
-        {"total": 200, "calls": rows},
+        {"total": 50, "calls": rows[:1]},
+        {"total": 50, "calls": rows},
         {"total": 1, "calls": [{"seq": 1}]},
         {"total": 1, "calls": [{"seq": 1, "assessment": "error"}]},
     ]
     with caplog.at_level("INFO", logger="custom_components.phoneblock.coordinator"):
-        first = await coordinator._async_update_data()
-    assert client.calls.await_args_list[:3] == [call(1), call(100), call(200)]
-    assert len(first["calls"]) == 100
+        await coordinator._async_update_data()
+    assert client.calls.await_args_list == [call(1), call(200)]
     assert coordinator.counters == {
         "last_seq": 250,
-        "all": 201,
-        "blocked": 200,
+        "all": 51,
+        "blocked": 50,
         "let_through": 1,
         "errors": 0,
     }
-    assert "Call sequence gap" in caplog.text
+    assert caplog.text.count("Call sequence gap") == 1
     await coordinator._async_update_data()
-    assert coordinator.counters == {
-        "last_seq": 1,
-        "all": 202,
-        "blocked": 200,
-        "let_through": 1,
-        "errors": 1,
-    }
+    assert coordinator.counters["last_seq"] == 1
+    assert coordinator.counters["all"] == 52
+
+
+async def test_counter_reset_counts_all_listed_rows(hass, entry, caplog):
+    """Count every retained row after a reset, without logging a gap."""
+    rows = [{"seq": seq, "assessment": "unknown"} for seq in range(150, 0, -1)]
+    client = SimpleNamespace(
+        calls=AsyncMock(return_value={"total": 150, "calls": rows}),
+        status=AsyncMock(return_value=STATUS),
+    )
+    coordinator = PhoneBlockCoordinator(hass, entry, client)
+    coordinator.counters = {**ZERO, "last_seq": 1000, "all": 5, "let_through": 5}
+    with caplog.at_level("INFO", logger="custom_components.phoneblock.coordinator"):
+        await coordinator._async_update_data()
+    assert coordinator.counters["all"] == 155
+    assert coordinator.counters["last_seq"] == 150
+    assert "Call sequence gap" not in caplog.text
+
+
+async def test_empty_first_fetch_still_seeds_later(hass, entry):
+    """An empty fetch leaves counters unknown so the next fetch seeds."""
+    rows = [{"seq": seq, "assessment": "unknown"} for seq in range(150, 0, -1)]
+    client = SimpleNamespace(
+        calls=AsyncMock(return_value={"total": 0, "calls": []}),
+        status=AsyncMock(return_value=STATUS),
+    )
+    coordinator = PhoneBlockCoordinator(hass, entry, client)
+    await coordinator._async_update_data()
+    assert coordinator.counters is None
+    client.calls.return_value = {"total": 150, "calls": rows}
+    await coordinator._async_update_data()
+    assert coordinator.counters["all"] == 150
+
+
+async def test_unload_during_refresh_does_not_save_stale_totals(
+    hass, entry, aioclient_mock
+):
+    """Wait for a running refresh, flush its totals, and ignore later counting."""
+    row = {"seq": 1, "assessment": "spam"}
+    aioclient_mock.get(f"{BASE}/api/status", json=STATUS)
+    aioclient_mock.get(f"{BASE}/api/calls?limit=1", json={"total": 1, "calls": [row]})
+    aioclient_mock.get(f"{BASE}/api/calls?limit=200", json={"total": 1, "calls": [row]})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    coordinator = entry.runtime_data
+    started = asyncio.Event()
+    release = asyncio.Event()
+    newer = [{"seq": 2, "assessment": "spam"}, row]
+
+    async def calls(limit):
+        if limit == 200:
+            started.set()
+            await release.wait()
+        return {"total": 2, "calls": newer}
+
+    coordinator.client.calls = calls
+    refresh = hass.async_create_task(coordinator.async_refresh())
+    await started.wait()
+    unload = hass.async_create_task(hass.config_entries.async_unload(entry.entry_id))
+    await asyncio.sleep(0)
+    release.set()
+    assert await unload
+    await refresh
+    saved = await coordinator.store.async_load()
+    assert saved["last_seq"] == 2
+    assert saved["all"] == 2
+    coordinator._count_calls([{"seq": 3, "assessment": "spam"}])
+    assert coordinator.counters["last_seq"] == 2
+    assert await coordinator.store.async_load() == saved
+    with patch.object(
+        PhoneBlockClient,
+        "calls",
+        new=AsyncMock(return_value={"total": 2, "calls": newer}),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.runtime_data.counters["all"] == 2
 
 
 async def test_seed_includes_calls_beyond_card_limit(hass, entry):
@@ -971,33 +1034,6 @@ async def test_seed_includes_calls_beyond_card_limit(hass, entry):
     assert len(result["calls"]) == 100
     assert coordinator.counters["all"] == 200
     assert "seq" not in result["calls"][0]
-
-
-async def test_counter_gap_recovered_without_loss(hass, entry, caplog):
-    """Recover a full 100-row gap without reporting a loss when 200 is enough."""
-    rows = [{"seq": seq, "assessment": "unknown"} for seq in range(150, 0, -1)]
-    client = SimpleNamespace(
-        calls=AsyncMock(
-            side_effect=[
-                {"total": 150, "calls": rows[:1]},
-                {"total": 150, "calls": rows[:100]},
-                {"total": 150, "calls": rows},
-            ]
-        ),
-        status=AsyncMock(return_value=STATUS),
-    )
-    coordinator = PhoneBlockCoordinator(hass, entry, client)
-    coordinator.counters = {
-        "last_seq": 1,
-        "all": 1,
-        "blocked": 0,
-        "let_through": 1,
-        "errors": 0,
-    }
-    with caplog.at_level("INFO", logger="custom_components.phoneblock.coordinator"):
-        await coordinator._async_update_data()
-    assert coordinator.counters["all"] == 150
-    assert "Call sequence gap" not in caplog.text
 
 
 async def test_counters_missing_and_duplicate_sequences(hass, entry):
@@ -1129,6 +1165,12 @@ async def test_diagnostics_redaction_and_error(hass, entry, aioclient_mock):
     )
     assert (await async_get_config_entry_diagnostics(hass, entry))["raw_status"] == {
         "error": "cannot_connect"
+    }
+    entry.runtime_data.client.status = AsyncMock(
+        side_effect=PhoneBlockError("https://example.test/secret 12345")
+    )
+    assert (await async_get_config_entry_diagnostics(hass, entry))["raw_status"] == {
+        "error": "unknown_error"
     }
 
 
@@ -1470,7 +1512,7 @@ async def test_service_loaded_entries(hass, entry, api_mock):
     api_mock.get("http://second.test/api/status", json=STATUS)
     api_mock.get("http://second.test/api/calls?limit=1", json={"total": 0, "calls": []})
     api_mock.get(
-        "http://second.test/api/calls?limit=100", json={"total": 0, "calls": []}
+        "http://second.test/api/calls?limit=200", json={"total": 0, "calls": []}
     )
     api_mock.get(
         "http://second.test/api/calls?limit=200", json={"total": 0, "calls": []}
@@ -1554,7 +1596,7 @@ async def test_app_port_resolved_on_reload(hass, aioclient_mock):
             json={"total": 0, "calls": []},
         )
         aioclient_mock.get(
-            f"http://127.0.0.1:{port}/api/calls?limit=100",
+            f"http://127.0.0.1:{port}/api/calls?limit=200",
             json={"total": 0, "calls": []},
         )
         aioclient_mock.get(

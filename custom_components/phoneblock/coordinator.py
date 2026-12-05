@@ -127,7 +127,7 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             hass, 1, f"{DOMAIN}.{entry.entry_id}.counters"
         )
         self.counters: dict[str, int] | None = None
-        self._seed_fetched = False
+        self._closed = False
         self.call_summary: dict[str, Any] = {}
         self._status: dict[str, Any] | None = None
         self._entry_id = entry.entry_id
@@ -152,10 +152,13 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Load the counter snapshot before the first refresh."""
         self.counters = await self.store.async_load()
 
-    async def async_save_counters(self) -> None:
-        """Flush pending counters when the entry unloads."""
-        if self.counters is not None:
-            await self.store.async_save(self.counters)
+    async def async_close(self) -> None:
+        """Stop counting after any running refresh and flush the counters."""
+        await self.async_shutdown()
+        async with self._refresh_lock:
+            self._closed = True
+            if self.counters is not None:
+                await self.store.async_save(self.counters)
 
     def invalidate_status(self) -> None:
         """Request fresh action availability after a successful action."""
@@ -186,37 +189,9 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 previous_data = self._last_data
                 if full_fetch:
                     full_generation = self._full_generation
-                    limit = (
-                        COUNTER_LIMIT
-                        if self.counters is None and not self._seed_fetched
-                        else CALL_LIMIT
-                    )
-                    calls = await self.client.calls(limit)
+                    calls = await self.client.calls(COUNTER_LIMIT)
                     fetched_at = time.time()
                     rows, total = self._validate_calls(calls)
-                    seqs = [
-                        seq for row in rows if (seq := _integer(row, "seq")) is not None
-                    ]
-                    if (
-                        self.counters is not None
-                        and seqs
-                        and max(seqs) >= self.counters["last_seq"]
-                        and min(seqs) > self.counters["last_seq"] + 1
-                        and len(rows) == limit
-                        and limit < COUNTER_LIMIT
-                    ):
-                        calls = await self.client.calls(COUNTER_LIMIT)
-                        fetched_at = time.time()
-                        rows, total = self._validate_calls(calls)
-                        seqs = [
-                            seq
-                            for row in rows
-                            if (seq := _integer(row, "seq")) is not None
-                        ]
-                        if seqs and min(seqs) > self.counters["last_seq"] + 1:
-                            _LOGGER.info(
-                                "Call sequence gap after %s", self.counters["last_seq"]
-                            )
                     seq = rows[0].get("seq") if rows else None
                 else:
                     if previous_data is None:
@@ -250,7 +225,6 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     ):
                         call["display_number"] = display_number
                 if full_fetch:
-                    self._seed_fetched = True
                     self._count_calls(rows)
                     last_call = (
                         {
@@ -323,11 +297,14 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.counters
             or {"last_seq": 0, "all": 0, "blocked": 0, "let_through": 0, "errors": 0}
         )
-        seed_or_reset = self.counters is None or max(valid) < counters["last_seq"]
-        if seed_or_reset:
+        seed = self.counters is None
+        reset = not seed and max(valid) < counters["last_seq"]
+        if reset:
             counters["last_seq"] = 0
+        elif not seed and min(valid) > counters["last_seq"] + 1:
+            _LOGGER.info("Call sequence gap after %s", counters["last_seq"])
         for seq, row in sorted(valid.items()):
-            if not seed_or_reset and seq <= counters["last_seq"]:
+            if seq <= counters["last_seq"] and not seed:
                 continue
             assessment = row.get("assessment")
             # The first observed assessment is final for counting, even if rated later.
@@ -340,7 +317,7 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 else:
                     counters["let_through"] += 1
         counters["last_seq"] = max(valid)
-        if counters != self.counters:
+        if counters != self.counters and not self._closed:
             self.counters = counters
             self.store.async_delay_save(lambda: dict(self.counters), 30)
 

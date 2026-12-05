@@ -6,6 +6,7 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
+from . import ERROR_CODES
 from .api import PhoneBlockError
 
 REDACT_KEYS = {
@@ -45,7 +46,7 @@ async def async_get_config_entry_diagnostics(
     try:
         raw_status = async_redact_data(await coordinator.client.status(), REDACT_KEYS)
     except PhoneBlockError as err:
-        raw_status = {"error": err.code}
+        raw_status = {"error": err.code if err.code in ERROR_CODES else "unknown_error"}
     return {
         "entry": async_redact_data(dict(entry.data), REDACT_KEYS),
         "last_update_success": coordinator.last_update_success,

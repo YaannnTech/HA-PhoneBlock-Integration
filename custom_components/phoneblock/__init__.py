@@ -166,7 +166,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload the entities and release the coordinator."""
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
-    await entry.runtime_data.async_save_counters()
+    await entry.runtime_data.async_close()
     _delete_issues(hass, entry)
     return True
 
