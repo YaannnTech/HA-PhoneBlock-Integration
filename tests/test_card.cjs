@@ -1,0 +1,588 @@
+const assert = require("node:assert/strict");
+
+class Element {
+  constructor(tag = "") {
+    this.tag = tag;
+    this.children = [];
+    this.listeners = {};
+    this.attributes = {};
+    this.style = {};
+    this.isConnected = true;
+  }
+  append(...elements) {
+    for (const element of elements) {
+      element.parent = this;
+      this.children.push(element);
+    }
+  }
+  replaceChildren(...elements) { this.children = []; this.append(...elements); }
+  remove() {
+    if (this.parent) {
+      this.parent.children = this.parent.children.filter((child) => child !== this);
+      this.parent = null;
+    }
+  }
+  setAttribute(name, value) { this.attributes[name] = value; }
+  addEventListener(name, callback) {
+    (this.listeners[name] ||= []).push(callback);
+  }
+  removeEventListener(name, callback) {
+    this.listeners[name] = (this.listeners[name] || []).filter((item) => item !== callback);
+  }
+  dispatchEvent(event) { this.event = event; }
+  emit(name, event = {}) {
+    for (const callback of this.listeners[name] || []) callback(event);
+  }
+  getRootNode() { return this.parent ? this.parent.getRootNode() : document; }
+  focus() { this.getRootNode().activeElement = this; }
+  showModal() { this.modal = true; }
+}
+global.HTMLElement = Element;
+global.document = {
+  createElement: (tag) => {
+    const element = new Element(tag);
+    if (tag === "ha-dialog" && modernDialog) element.accessibleLabel = undefined;
+    return element;
+  },
+  activeElement: null,
+};
+global.window = {};
+global.CustomEvent = class {
+  constructor(type, options) { this.type = type; Object.assign(this, options); }
+};
+let Card;
+let haDialogDefined = false;
+let modernDialog = false;
+global.customElements = {
+  define: (_name, value) => { Card = value; },
+  get: (name) => name === "ha-dialog" && haDialogDefined,
+};
+require("../custom_components/phoneblock/frontend/phoneblock-calls-card.js");
+
+function find(element, predicate) {
+  return [
+    ...(predicate(element) ? [element] : []),
+    ...element.children.flatMap((child) => find(child, predicate)),
+  ];
+}
+function rows(card) { return find(card, (item) => item.className === "row"); }
+function primary(row) { return row.children[0].children[0]; }
+function details(row) {
+  const [when, number] = row.children[0].children[1].children;
+  return `${when.textContent}|${number.textContent}`;
+}
+function time(row) { return details(row).split("|")[0]; }
+function actionButtons(card) {
+  return rows(card).flatMap((row) => row.children.filter((item) => item.tag === "button"));
+}
+function setup(calls, language = "en", config = {}, callService = async () => {}) {
+  const card = new Card();
+  card.setConfig({ entity: "sensor.calls", max_rows: 30, ...config });
+  card.hass = {
+    language,
+    states: { "sensor.calls": { state: String(calls.length), attributes: {
+      calls, token_set: true, config_entry_id: "entry",
+    } } },
+    callService,
+  };
+  return card;
+}
+function key(dialog, keyName, target = dialog.getRootNode().activeElement) {
+  const event = {
+    key: keyName, target,
+    preventDefault() { this.prevented = true; },
+    stopPropagation() { this.stopped = true; },
+  };
+  dialog.emit("keydown", event);
+  return event;
+}
+function dialogButtons(card) {
+  return find(card._dialog, (item) => item.tag === "button");
+}
+
+async function main() {
+  const verdictCalls = [
+    { assessment: "spam_list", wildcard: true },
+    { assessment: "spam_list", wildcard: false },
+    { assessment: "blacklist", wildcard: true },
+    { assessment: "blacklist", wildcard: false },
+    { assessment: "spam", direct_votes: 2, range_votes: 3 },
+    { assessment: "spam", direct_votes: 0, range_votes: 0 },
+    { assessment: "suspect", direct_votes: 1, range_votes: 0 },
+    { assessment: "suspect" },
+    { assessment: "name_pattern" },
+    { assessment: "legitimate" },
+    { assessment: "test" },
+    { assessment: "error" },
+    { assessment: "unknown" },
+    { assessment: "other" },
+  ];
+  const expected = {
+    de: [
+      "SPAM (Blockliste, Bereich)", "SPAM (Blockliste, Nummer)",
+      "SPAM (Blacklist, Bereich)", "SPAM (Blacklist, Nummer)",
+      "SPAM (2 direkt, 3 Range)", "SPAM", "SPAM-VERDACHT (1 direkt, 0 Range)",
+      "SPAM-VERDACHT (0 direkt, 0 Range)", "SPAM (Namensmuster)",
+      "legitim", "Test", "Fehler", "unbekannt", "unbekannt",
+    ],
+    en: [
+      "SPAM (blocklist, range)", "SPAM (blocklist, number)",
+      "SPAM (blacklist, range)", "SPAM (blacklist, number)",
+      "SPAM (2 direct, 3 range)", "SPAM", "SPAM-SUSPECT (1 direct, 0 range)",
+      "SPAM-SUSPECT (0 direct, 0 range)", "SPAM (Name Pattern)",
+      "legitimate", "Test", "Error", "unknown", "unknown",
+    ],
+  };
+  for (const language of ["de", "en"]) {
+    const card = setup(verdictCalls, language);
+    assert.deepEqual(rows(card).map((row) => primary(row).textContent), expected[language]);
+    for (const index of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
+      assert.equal(primary(rows(card)[index]).className, "name spam");
+    }
+    assert.equal(primary(rows(card)[9]).className, "name legitimate");
+    for (const index of [10, 11, 12, 13]) {
+      const row = rows(card)[index];
+      const unknown = primary(row).textContent === (language === "de" ? "unbekannt" : "unknown");
+      assert.equal(primary(row).className,
+        unknown ? "name secondary unknown" : "name secondary");
+    }
+    assert.equal(find(card, (item) => item.className?.includes("badge")).length, 0);
+    assert.match(card.children[0].children[0].textContent, /var\(--error-color\)/);
+    assert.match(card.children[0].children[0].textContent, /var\(--success-color\)/);
+  }
+
+  const callers = setup([
+    { number: "030123450066", display_number: "+49 30 123450066",
+      label: "(DE) 030123450066", location: "Berlin",
+      assessment: "blacklist" },
+    { number: "02244123456", label: "(DE) 02244123456", assessment: "spam_list",
+      display: "Petra Beispiel", location: "Bonn" },
+    { number: "+4930123450044", display_number: "+49 30 123450044",
+      display: "+4930123450044" },
+    { number: "123", location: "Berlin" },
+  ]);
+  assert.deepEqual(rows(callers).map((row) => [
+    row.children[0].children[0].textContent, details(row)]), [
+    ["SPAM (blacklist, number)", "unknown|+49 30 123450066"],
+    ["Petra Beispiel", "unknown|02244123456"],
+    ["unknown", "unknown|+49 30 123450044"], ["unknown", "unknown|123"],
+  ]);
+  assert.equal(primary(rows(callers)[1]).className, "name contact");
+  const markers = setup([
+    { display: "SPAM: Sales", assessment: "unknown" },
+    { display: " \tspam_Sales", assessment: "suspect" },
+    { display: "SPAM\nSales", assessment: "unknown" },
+    { display: "Sales", assessment: "name_pattern" },
+    { display: "Spammer", assessment: "unknown" },
+    { display: "\u00a0SPAM: Sales", assessment: "unknown" },
+  ]);
+  assert.deepEqual(rows(markers).map((row) => [primary(row).className, primary(row).textContent]), [
+    ["name spam", "SPAM"],
+    ["name spam", "SPAM-SUSPECT (0 direct, 0 range)"],
+    ["name spam", "SPAM"],
+    ["name spam", "SPAM (Name Pattern)"],
+    ["name contact", "Spammer"],
+    ["name contact", "\u00a0SPAM: Sales"],
+  ]);
+  assert.equal(find(rows(callers)[1], (item) => item.className?.includes("badge")).length, 0);
+  assert.match(callers.children[0].children[0].textContent, /text-overflow: ellipsis/);
+  assert.match(callers.children[0].children[0].textContent, /button \{ flex: none; min-height: 44px/);
+
+  const realNow = Date.now;
+  const now = new Date(2025, 2, 31, 12, 30).getTime();
+  Date.now = () => now;
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const earlier = new Date(now);
+  earlier.setDate(earlier.getDate() - 3);
+  const calls = [
+    { epoch_s: now / 1000, age_s: 500000 },
+    { epoch_s: yesterday.getTime() / 1000 },
+    { epoch_s: earlier.getTime() / 1000 },
+    { epoch_s: 0, age_s: (now - yesterday.getTime()) / 1000 },
+    { epoch_s: 0, age_s: 0 },
+    { epoch_s: 0, age_s: -1 }, { age_s: null }, { age_s: "125" },
+    { age_s: Infinity }, { epoch_s: Infinity },
+    { epoch_s: now / 1000 + 300, age_s: -1 },
+    { epoch_s: yesterday.getTime() / 1000, age_s: -1 },
+  ];
+  for (const lang of ["de", "en"]) {
+    const times = setup(calls, lang);
+    const fmt = (date) => date.toLocaleTimeString(lang, {
+      hour: "2-digit", minute: "2-digit", hourCycle: lang === "de" ? "h23" : "h12",
+    });
+    const date = earlier.toLocaleDateString(lang, {
+      day: "2-digit", month: "2-digit",
+    });
+    const aged = new Date(now - 500000000);
+    const agedDate = aged.toLocaleDateString(lang, {
+      day: "2-digit", month: "2-digit",
+    });
+    assert.deepEqual(rows(times).map(time), [
+      `${agedDate} ${fmt(aged)}`,
+      `${lang === "de" ? "gestern" : "yesterday"} ${fmt(yesterday)}`,
+      `${date} ${fmt(earlier)}`,
+      `${lang === "de" ? "gestern" : "yesterday"} ${fmt(yesterday)}`,
+      `${lang === "de" ? "heute" : "today"} ${fmt(new Date(now))}`,
+      "unknown", "unknown", "unknown", "unknown", "unknown",
+      `${lang === "de" ? "heute" : "today"} ${fmt(new Date(now))}`,
+      `${lang === "de" ? "gestern" : "yesterday"} ${fmt(yesterday)}`,
+    ].map((value) => lang === "de" && value === "unknown" ? "unbekannt" : value));
+  }
+
+  const matrixDate = new Date("2025-03-28T13:05:00Z");
+  Date.now = () => Date.parse("2025-03-31T12:00:00Z");
+  const defaultDate = new Intl.DateTimeFormat(undefined, {
+    month: "2-digit", day: "2-digit", timeZone: "UTC",
+  }).format(matrixDate);
+  const system12 = new Date("January 1, 2023 22:00:00").toLocaleString().includes("10");
+  for (const language of ["de", "en"]) {
+    const dateExpected = language === "de"
+      ? { language: "28.03.", system: defaultDate, DMY: "28.03.",
+        MDY: "03.28.", YMD: "03.28." }
+      : { language: "03/28", system: defaultDate, DMY: "28/03",
+        MDY: "03/28", YMD: "03/28" };
+    const timeExpected = {
+      language: language === "de" ? "13:05" : "01:05 PM",
+      system: system12 ? "01:05 PM" : "13:05",
+      "12": "01:05 PM", "24": "13:05",
+    };
+    const card = setup([{ epoch_s: matrixDate.getTime() / 1000 }], language);
+    for (const dateFormat of Object.keys(dateExpected)) {
+      for (const timeFormat of Object.keys(timeExpected)) {
+        const previous = card.children[0];
+        card.hass = { ...card._hass, config: { time_zone: "UTC" }, locale: {
+          language, date_format: dateFormat, time_format: timeFormat, time_zone: "server",
+        } };
+        assert.notEqual(card.children[0], previous);
+        assert.equal(time(rows(card)[0]),
+          `${dateExpected[dateFormat]} ${timeExpected[timeFormat]}`);
+      }
+    }
+  }
+  const bulgarian = setup([{ epoch_s: matrixDate.getTime() / 1000 }]);
+  const arabic = setup([{ epoch_s: matrixDate.getTime() / 1000 }]);
+  arabic.hass = { ...arabic._hass, config: { time_zone: "UTC" }, locale: {
+    language: "ar-EG", date_format: "language", time_format: "language", time_zone: "server",
+  } };
+  const arabicDate = new Intl.DateTimeFormat("ar-EG", {
+    month: "2-digit", day: "2-digit", timeZone: "UTC",
+  }).format(matrixDate);
+  const arabicTime = new Intl.DateTimeFormat("ar-EG", {
+    hour: "2-digit", minute: "2-digit", hourCycle: "h12", timeZone: "UTC",
+  }).format(matrixDate);
+  assert.equal(time(rows(arabic)[0]), `${arabicDate} ${arabicTime}`);
+  const DateTimeFormat = Intl.DateTimeFormat;
+  try {
+    Intl.DateTimeFormat = function(locale, options) {
+      return new DateTimeFormat(locale === undefined ? "ar-MA" : locale, options);
+    };
+    const system = setup([{ epoch_s: matrixDate.getTime() / 1000 }]);
+    system.hass = { ...system._hass, config: { time_zone: "UTC" }, locale: {
+      language: "en", date_format: "language", time_format: "system", time_zone: "server",
+    } };
+    assert.equal(time(rows(system)[0]), "03/28 13:05");
+  } finally {
+    Intl.DateTimeFormat = DateTimeFormat;
+  }
+  bulgarian.hass = { ...bulgarian._hass, config: { time_zone: "UTC" }, locale: {
+    language: "bg", date_format: "YMD", time_format: "24", time_zone: "server",
+  } };
+  assert.equal(time(rows(bulgarian)[0]), "03.28 13:05");
+  bulgarian.hass = { ...bulgarian._hass, locale: {
+    ...bulgarian._hass.locale, date_format: "DMY",
+  } };
+  assert.equal(time(rows(bulgarian)[0]), "28.03 13:05");
+  const previousYear = setup([{ epoch_s: Date.parse("2024-12-28T13:05:00Z") / 1000 }], "de");
+  previousYear.hass = { ...previousYear._hass, config: { time_zone: "UTC" }, locale: {
+    language: "de", date_format: "YMD", time_format: "24", time_zone: "server",
+  } };
+  assert.equal(time(rows(previousYear)[0]), "2024.12.28 13:05");
+  previousYear.hass = { ...previousYear._hass,
+    locale: { ...previousYear._hass.locale, date_format: "language" } };
+  assert.equal(time(rows(previousYear)[0]), "28.12.2024 13:05");
+  const agedCall = { age_s: 120, epoch_s: 1 };
+  const anchored = setup([agedCall], "en");
+  anchored.hass = { ...anchored._hass, config: { time_zone: "UTC" },
+    locale: { time_zone: "server" } };
+  assert.equal(time(rows(anchored)[0]), "today 11:58 AM");
+  Date.now = () => Date.parse("2025-03-31T12:05:00Z");
+  anchored.hass = { ...anchored._hass,
+    locale: { time_format: "24", time_zone: "server" } };
+  assert.equal(time(rows(anchored)[0]), "today 11:58");
+  anchored.hass = { ...anchored._hass, states: { "sensor.calls": {
+    ...anchored._hass.states["sensor.calls"], last_updated: "2025-03-31T12:04:00Z",
+  } } };
+  assert.equal(time(rows(anchored)[0]), "today 12:02");
+  Date.now = () => Date.parse("2025-03-31T00:30:00Z");
+  const zoned = setup([{ epoch_s: Date.parse("2025-03-30T23:30:00Z") / 1000 }]);
+  zoned.hass = { ...zoned._hass, config: { time_zone: "America/Los_Angeles" },
+    locale: { language: "en", time_format: "24", time_zone: "server" } };
+  assert.equal(time(rows(zoned)[0]), "today 16:30");
+  const beforeZoneChange = zoned.children[0];
+  zoned.hass = { ...zoned._hass, config: { time_zone: "Europe/Berlin" } };
+  assert.notEqual(zoned.children[0], beforeZoneChange);
+  assert.equal(time(rows(zoned)[0]), "today 01:30");
+  zoned.hass = { ...zoned._hass, config: { time_zone: "UTC" } };
+  assert.equal(time(rows(zoned)[0]), "yesterday 23:30");
+  zoned.hass = { ...zoned._hass, locale: { ...zoned._hass.locale, time_zone: "local" } };
+  const localTime = new Intl.DateTimeFormat("en", {
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).format(new Date("2025-03-30T23:30:00Z"));
+  const localDay = new Date("2025-03-30T23:30:00Z").toDateString() ===
+    new Date("2025-03-31T00:30:00Z").toDateString() ? "today" : "yesterday";
+  assert.equal(time(rows(zoned)[0]), `${localDay} ${localTime}`);
+  Date.now = () => Date.parse("2025-01-01T00:30:00Z");
+  const yearZone = setup([{ epoch_s: Date.parse("2024-12-29T12:00:00Z") / 1000 }]);
+  yearZone.hass = { ...yearZone._hass, config: { time_zone: "America/Los_Angeles" },
+    locale: { language: "en", time_format: "24", time_zone: "server" } };
+  assert.equal(time(rows(yearZone)[0]), "12/29 04:00");
+  yearZone.hass = { ...yearZone._hass, config: { time_zone: "UTC" } };
+  assert.equal(time(rows(yearZone)[0]), "12/29/2024 12:00");
+  Date.now = realNow;
+
+  const actions = [];
+  const callsForActions = [
+    { number: "+49123", display_number: "+49 123", assessment: "unknown" },
+    { number: "+49124", assessment: "unknown", display: "Alice" },
+    { number: "+49125", display_number: "+49 125", assessment: "spam" },
+    { number: "anonymous", assessment: "unknown" },
+    { number: "+49126", assessment: "legitimate" },
+    { number: "+49127", assessment: "unknown", display: "+49 127" },
+    { number: "+49128", assessment: "unknown", display: "SPAM: Sales" },
+    { number: "+49129", assessment: "spam_list" },
+    { number: "+49130", assessment: "blacklist" },
+    { number: "+49131", assessment: "name_pattern", display: "Alice" },
+  ];
+  const card = setup(callsForActions, "en", {}, async (...args) => { actions.push(args); });
+  assert.deepEqual(actionButtons(card).map((button) => button.textContent),
+    ["\u26a0 Spam", "\u2713 Whitelist", "\u26a0 Spam", "\u26a0 Spam",
+      "\u2713 Whitelist", "\u2713 Whitelist", "\u2713 Whitelist"]);
+  let request = actionButtons(card)[0].emit("click");
+  assert.equal(card._dialog.tag, "dialog");
+  assert.equal(card._dialog.modal, true);
+  assert.equal(card._dialog.attributes.role, "dialog");
+  assert.equal(card._dialog.attributes["aria-modal"], "true");
+  assert.equal(card._dialog.attributes["aria-label"], "Report this number as spam: +49 123?");
+  assert.equal(document.activeElement, dialogButtons(card)[0]);
+  assert.equal(dialogButtons(card)[0].textContent, "Cancel");
+  assert.equal(key(card._dialog, "Enter", card._dialog).prevented, true);
+  assert.equal(actions.length, 0);
+  dialogButtons(card)[1].focus();
+  key(card._dialog, "Enter");
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(actions[0], ["phoneblock", "report_spam", {
+    number: "+49123", config_entry_id: "entry",
+  }]);
+  assert.equal(card.event.type, "hass-notification");
+  actionButtons(card)[1].emit("click");
+  dialogButtons(card)[1].emit("click");
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(actions[1], ["phoneblock", "mark_not_spam", {
+    number: "+49125", config_entry_id: "entry",
+  }]);
+  actionButtons(card)[0].emit("click");
+  assert.equal(key(card._dialog, "Escape").prevented, true);
+  await Promise.resolve();
+  assert.equal(actions.length, 2);
+
+  for (const language of ["en", "de"]) {
+    haDialogDefined = language === "de";
+    modernDialog = haDialogDefined;
+    const test = setup(callsForActions, language, { test_mode: true },
+      async (...args) => { actions.push(args); });
+    actionButtons(test)[1].emit("click");
+    const dialog = test._dialog;
+    assert.equal(dialog.tag, haDialogDefined ? "ha-dialog" : "dialog");
+    if (haDialogDefined) {
+      assert.equal(dialog.open, true);
+      assert.match(dialog.accessibleLabel, /whitelist/i);
+      assert.equal(dialog.withoutHeader, true);
+      dialog.emit("opened");
+    } else {
+      assert.match(dialog.attributes["aria-label"], /whitelist/i);
+    }
+    assert.equal(document.activeElement, dialogButtons(test)[0]);
+    key(dialog, "Enter");
+    assert.equal(actions.length, 2);
+    await Promise.resolve();
+    assert.equal(test._dialog, null);
+    assert.equal(test.event.detail.message, language === "de" ? "Abgebrochen" : "Cancelled");
+    actionButtons(test)[1].emit("click");
+    dialogButtons(test)[1].emit("click");
+    await Promise.resolve();
+    assert.equal(actions.length, 2);
+    assert.equal(test.event.detail.message, language === "de"
+      ? "Testmodus: OK gedr\u00fcckt, nichts gesendet"
+      : "Test mode: OK pressed, nothing sent");
+    actionButtons(test)[0].emit("click");
+    key(test._dialog, "Escape");
+    await Promise.resolve();
+    assert.equal(test.event.detail.message, language === "de" ? "Abgebrochen" : "Cancelled");
+    actionButtons(test)[0].emit("click");
+    dialogButtons(test)[0].emit("click");
+    await Promise.resolve();
+    assert.equal(actions.length, 2);
+    actionButtons(test)[0].emit("click");
+    test._dialog.emit(haDialogDefined ? "closed" : "close");
+    await Promise.resolve();
+    assert.equal(test.event.detail.message, language === "de" ? "Abgebrochen" : "Cancelled");
+  }
+  haDialogDefined = true;
+  modernDialog = false;
+  const legacy = setup(callsForActions);
+  actionButtons(legacy)[0].emit("click");
+  assert.match(legacy._dialog.heading, /Report this number as spam/);
+  assert.equal(legacy._dialog.children[0].children.length, 1);
+  legacy._dialog.emit("opened");
+  key(legacy._dialog, "Escape");
+  haDialogDefined = false;
+  card._hass.states["sensor.calls"].attributes.token_set = false;
+  card.render();
+  assert.equal(actionButtons(card).length, 0);
+  assert.throws(() => card.setConfig({ entity: "sensor.calls", test_mode: "true" }));
+  assert.throws(() => card.setConfig({ entity: "sensor.calls", max_rows: 0 }));
+  for (const value of [0, -1, 1.5, "2"]) {
+    assert.throws(() => card.setConfig({ entity: "sensor.calls", visible_rows: value }));
+  }
+  assert.throws(() => card.setConfig({ entity: "sensor.calls", hide_title: "true" }));
+  const many = Array.from({ length: 15 }, (_, i) => ({
+    number: String(100 + i), assessment: "unknown",
+  }));
+  const layout = setup(many, "en", { max_rows: 12, visible_rows: 3, hide_title: true });
+  const scroll = find(layout, (item) => item.className === "rows-scroll")[0];
+  assert.equal(scroll.style.height, "240px");
+  assert.equal(rows(layout).length, 12);
+  assert.equal(find(layout, (item) => item.className === "title").length, 0);
+  assert.match(layout.children[0].children[0].textContent, /overflow-y: auto/);
+  let observer;
+  global.ResizeObserver = class {
+    constructor(callback) { this.callback = callback; this.observed = []; observer = this; }
+    observe(element) { this.observed.push(element); }
+    disconnect() { this.disconnected = true; }
+  };
+  const measured = setup(many, "en", { visible_rows: 3 });
+  const measuredScroll = find(measured, (item) => item.className === "rows-scroll")[0];
+  assert.equal(observer.observed.length, 3);
+  observer.observed.forEach((row, index) => {
+    row.getBoundingClientRect = () => ({ height: [60, 75.5, 90][index] });
+  });
+  observer.callback();
+  assert.equal(measuredScroll.style.height, "225.5px");
+  const oldObserver = observer;
+  measured.render();
+  assert.equal(oldObserver.disconnected, true);
+  measured.disconnectedCallback();
+  assert.equal(observer.disconnected, true);
+  delete global.ResizeObserver;
+  const resizeObservers = [];
+  global.ResizeObserver = class {
+    constructor(callback) { this.callback = callback; resizeObservers.push(this); }
+    observe(element) { this.target = element; }
+    disconnect() { this.disconnected = true; }
+  };
+  const fonts = new Element();
+  document.fonts = fonts;
+  const aligned = setup([{ number: "123" }, { number: "456" }]);
+  const spans = find(aligned, (item) => item.className === "time");
+  let widths = [30, 45];
+  spans.forEach((span, index) => {
+    span.getBoundingClientRect = () => ({
+      width: Math.max(widths[index], parseFloat(span.style.minWidth) || 0),
+    });
+  });
+  const timeObserver = resizeObservers[0];
+  timeObserver.callback([{ contentRect: { width: 300 } }]);
+  assert.deepEqual(spans.map((span) => span.style.minWidth), ["45px", "45px"]);
+  widths = [60, 35];
+  timeObserver.callback([{ contentRect: { width: 250 } }]);
+  assert.deepEqual(spans.map((span) => span.style.minWidth), ["60px", "60px"]);
+  widths = [20, 25];
+  timeObserver.callback([{ contentRect: { width: 250 } }]);
+  assert.deepEqual(spans.map((span) => span.style.minWidth), ["60px", "60px"]);
+  fonts.emit("loadingdone");
+  assert.deepEqual(spans.map((span) => span.style.minWidth), ["25px", "25px"]);
+  aligned.disconnectedCallback();
+  assert.equal(timeObserver.disconnected, true);
+  assert.equal(fonts.listeners.loadingdone.length, 0);
+  delete document.fonts;
+  delete global.ResizeObserver;
+  actionButtons(layout)[0].emit("click");
+  assert.equal(layout._dialog.parent, layout);
+  key(layout._dialog, "Escape");
+  const noScroll = setup(many, "en", { max_rows: 10, title: "Custom" });
+  assert.equal(find(noScroll, (item) => item.className === "rows-scroll").length, 0);
+  assert.equal(find(noScroll, (item) => item.className === "title")[0].textContent, "Custom");
+  assert.equal(rows(noScroll).length, 10);
+  const defaults = new Card();
+  defaults.setConfig({ entity: "sensor.calls" });
+  defaults.hass = noScroll._hass;
+  assert.equal(rows(defaults).length, 10);
+  const localeCard = setup([{ epoch_s: 1735732800 }], "en");
+  const original = localeCard.children[0];
+  localeCard.hass = { ...localeCard._hass, locale: { language: "de-DE" } };
+  assert.notEqual(localeCard.children[0], original);
+
+  let resolve;
+  let requests = 0;
+  const pending = setup([{ number: "+49123", assessment: "unknown" }], "en", {},
+    () => { requests++; return new Promise((done) => { resolve = done; }); });
+  actionButtons(pending)[0].emit("click");
+  const oldDialog = pending._dialog;
+  pending.hass = { ...pending._hass, language: "de" };
+  assert.equal(pending._dialog, oldDialog);
+  dialogButtons(pending)[1].emit("click");
+  await Promise.resolve();
+  assert.equal(requests, 1);
+  assert.equal(actionButtons(pending)[0].disabled, true);
+  actionButtons(pending)[0].emit("click");
+  assert.equal(requests, 1);
+  pending.setConfig({ entity: "sensor.calls", title: "Calls" });
+  assert.equal(actionButtons(pending)[0].disabled, true);
+  resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(actionButtons(pending)[0].disabled, false);
+
+  const shadowRoot = { activeElement: null };
+  const focusCard = setup([{ number: "+49123", assessment: "unknown" }]);
+  focusCard.getRootNode = () => shadowRoot;
+  const trigger = actionButtons(focusCard)[0];
+  trigger.focus();
+  trigger.emit("click");
+  key(focusCard._dialog, "Escape", focusCard._dialog);
+  assert.equal(shadowRoot.activeElement, trigger);
+  trigger.emit("click");
+  focusCard.hass = { ...focusCard._hass, language: "de" };
+  key(focusCard._dialog, "Escape", focusCard._dialog);
+  assert.notEqual(actionButtons(focusCard)[0], trigger);
+  assert.equal(shadowRoot.activeElement, actionButtons(focusCard)[0]);
+  actionButtons(focusCard)[0].emit("click");
+  focusCard.hass = { ...focusCard._hass, states: { "sensor.calls": {
+    ...focusCard._hass.states["sensor.calls"], attributes: {
+      ...focusCard._hass.states["sensor.calls"].attributes,
+      calls: [{ number: "+49123", assessment: "spam" }],
+    },
+  } } };
+  key(focusCard._dialog, "Escape", focusCard._dialog);
+  assert.equal(shadowRoot.activeElement, focusCard);
+  assert.equal(focusCard.attributes.tabindex, "-1");
+  const mixed = setup([
+    { number: "+49123", assessment: "unknown" },
+    { number: "+49123", assessment: "spam" },
+  ]);
+  mixed.getRootNode = () => shadowRoot;
+  actionButtons(mixed)[1].emit("click");
+  mixed.hass = { ...mixed._hass, states: { "sensor.calls": {
+    ...mixed._hass.states["sensor.calls"], attributes: {
+      ...mixed._hass.states["sensor.calls"].attributes,
+      calls: [{ number: "+49123", assessment: "spam" },
+        { number: "+49123", assessment: "unknown" }],
+    },
+  } } };
+  key(mixed._dialog, "Escape", mixed._dialog);
+  assert.equal(shadowRoot.activeElement, actionButtons(mixed)[0]);
+}
+main().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -1,0 +1,75 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PhoneBlock",
+        "data": {"kind": "Verbindungstyp"},
+        "data_description": {"kind": "Die App oder ein Netzwerkger\u00e4t ausw\u00e4hlen."}
+      },
+      "device": {
+        "title": "Ger\u00e4t im Netzwerk",
+        "data": {"host": "Host oder IP-Adresse, optional mit Port"}
+      }
+    },
+    "error": {
+      "cannot_connect": "PhoneBlock ist nicht erreichbar.",
+      "access_protection": "Den Zugangsschutz in der Dongle-Weboberfl\u00e4che ausschalten.",
+      "device_forbidden": "Der Dongle hat den Netzwerkclient abgewiesen.",
+      "invalid_response": "PhoneBlock hat eine ung\u00fcltige Antwort gesendet.",
+      "unknown": "PhoneBlock hat einen unerwarteten Fehler gemeldet."
+    },
+    "abort": {
+      "already_configured": "Dieser PhoneBlock ist bereits eingerichtet.",
+      "cannot_connect": "PhoneBlock oder der Supervisor ist nicht erreichbar.",
+      "access_protection": "Den Zugangsschutz in der Dongle-Weboberfl\u00e4che ausschalten.",
+      "app_not_found": "Die PhoneBlock-App wurde nicht gefunden.",
+      "app_too_old": "Aktualisiere die PhoneBlock-App auf 2.0.2.2 oder neuer.",
+      "multiple_apps": "Mehr als eine PhoneBlock-App wurde gefunden.",
+      "invalid_response": "PhoneBlock hat eine ung\u00fcltige Antwort gesendet.",
+      "unknown": "PhoneBlock hat einen unerwarteten Fehler gemeldet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {"data": {"call_limit": "Anzahl Anrufe"}}
+    },
+    "error": {"invalid_call_limit": "Eine ganze Zahl zwischen 5 und 100 eingeben."}
+  },
+  "selector": {
+    "kind": {"options": {"app": "Home Assistant App", "device": "Ger\u00e4t im Netzwerk"}}
+  },
+  "entity": {"sensor": {"calls": {"name": "Anrufe"}}},
+  "exceptions": {
+    "access_protection": {"message": "Den Zugangsschutz in der Dongle-Weboberfl\u00e4che ausschalten."},
+    "app_too_old": {"message": "Aktualisiere die PhoneBlock-App auf 2.0.2.2 oder neuer."},
+    "cannot_connect": {"message": "PhoneBlock ist nicht erreichbar."},
+    "device_forbidden": {"message": "Der Dongle hat den Netzwerkclient abgewiesen."},
+    "invalid_response": {"message": "PhoneBlock hat eine ung\u00fcltige Antwort gesendet."},
+    "invalid_number": {"message": "Diese Nummer kann nicht bewertet werden."},
+    "invalid_rating": {"message": "Die Bewertung ist ung\u00fcltig."},
+    "is_contact": {"message": "Ein Telefonbuchkontakt kann nicht als Spam gemeldet werden."},
+    "no_token": {"message": "Der Dongle hat keinen PhoneBlock-Kontotoken."},
+    "rate_failed": {"message": "PhoneBlock hat die Bewertung nicht angenommen."},
+    "unknown": {"message": "PhoneBlock hat einen unerwarteten Fehler gemeldet."},
+    "entry_required": {"message": "Eine Konfiguration angeben, wenn nicht genau ein PhoneBlock aktiv ist."},
+    "entry_not_found": {"message": "Die ausgew\u00e4hlte PhoneBlock-Konfiguration ist nicht aktiv."}
+  },
+  "services": {
+    "report_spam": {
+      "name": "Spam melden",
+      "description": "Eine Nummer als Spam melden.",
+      "fields": {
+        "config_entry_id": {"name": "Konfigurations-ID"},
+        "number": {"name": "Nummer"}
+      }
+    },
+    "mark_not_spam": {
+      "name": "Kein Spam",
+      "description": "Eine Nummer zur pers\u00f6nlichen Freigabeliste hinzuf\u00fcgen.",
+      "fields": {
+        "config_entry_id": {"name": "Konfigurations-ID"},
+        "number": {"name": "Nummer"}
+      }
+    }
+  }
+}

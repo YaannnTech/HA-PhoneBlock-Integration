@@ -1,0 +1,4 @@
+pytest-homeassistant-custom-component==0.13.205
+home-assistant-frontend==20250109.2
+pycares==4.5.0
+phonenumbers==9.0.45
