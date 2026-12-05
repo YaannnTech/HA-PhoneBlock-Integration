@@ -1,0 +1,205 @@
+blueprint:
+  name: PhoneBlock call notification
+  description: >-
+    Sends a notification after a call that PhoneBlock let through (or after
+    every call, if selected). With the Home Assistant Companion app, the
+    notification has a Spam or Whitelist button that rates the number in
+    PhoneBlock. Other notification services get the message without buttons.
+  domain: automation
+  author: YaannnTech
+  source_url: https://github.com/YaannnTech/HA-PhoneBlock-Integration/blob/main/blueprints/automation/phoneblock/call_notification.yaml
+  homeassistant:
+    min_version: 2025.1.0
+  input:
+    last_call_sensor:
+      name: Last call sensor
+      description: The PhoneBlock Last call sensor.
+      selector:
+        entity:
+          filter:
+            - integration: phoneblock
+              domain: sensor
+              device_class: timestamp
+    calls:
+      name: Calls to notify about
+      default: open
+      selector:
+        select:
+          options:
+            - label: Unknown or suspect callers that were let through
+              value: open
+            - label: Every call that was let through
+              value: let_through
+            - label: Every call, including blocked ones
+              value: all
+    notify_device:
+      name: Phone with the Companion app
+      description: >-
+        Gets the notification with a Spam or Whitelist button. Leave empty to
+        use only the other notification service.
+      default: ""
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    other_notify_action:
+      name: Other notification action
+      description: >-
+        Optional, for example notify.pushover. Gets the message without
+        buttons.
+      default: ""
+      selector:
+        text:
+    dashboard_path:
+      name: Dashboard path
+      description: >-
+        Optional. Opens this dashboard when the Companion app notification is
+        tapped, for example /lovelace/calls.
+      default: ""
+      selector:
+        text:
+    button_timeout:
+      name: Buttons active for
+      description: How long a button press is still handled.
+      default:
+        hours: 2
+      selector:
+        duration:
+    test_mode:
+      name: Test mode
+      description: >-
+        Button presses only send a confirmation notification and do not rate
+        the number.
+      default: false
+      selector:
+        boolean:
+
+mode: parallel
+max: 10
+
+triggers:
+  - trigger: state
+    entity_id: !input last_call_sensor
+
+variables:
+  calls: !input calls
+  notify_device: !input notify_device
+  other_notify_action: !input other_notify_action
+  dashboard_path: !input dashboard_path
+  test_mode: !input test_mode
+  call: "{{ trigger.to_state.attributes if trigger.to_state else {} }}"
+  seq: "{{ call.get('seq') }}"
+  # Numbers stay inside a dict: a plain template result like "+4930765432"
+  # would become the integer 4930765432 and lose its plus sign.
+  info: >-
+    {% set number = (call.get('number') or '') | string %}
+    {% set shown = (call.get('display_number') or number or 'unknown number')
+       | string %}
+    {{ {'number': number, 'shown': shown,
+        'caller': (call.get('display') or shown) | string} }}
+  assessment: "{{ call.get('assessment') or 'unknown' }}"
+  blocked: "{{ call.get('blocked') is true }}"
+  entry_id: "{{ call.get('config_entry_id') or '' }}"
+  open_call: "{{ assessment in ['unknown', 'suspect', 'error'] }}"
+  verdict: >-
+    {{ {'unknown': 'unknown caller', 'suspect': 'suspected spam',
+        'error': 'not checked (error)', 'legitimate': 'legitimate',
+        'spam': 'blocked as spam', 'spam_list': 'blocked (community blocklist)',
+        'blacklist': 'blocked (personal blacklist)',
+        'name_pattern': 'blocked (name pattern)'}.get(assessment, assessment) }}
+  rateable: "{{ info.number is match('^[+]?[0-9]{3,31}$') }}"
+  button: >-
+    {{ 'spam' if rateable and open_call and not blocked
+       else 'whitelist' if rateable and blocked else '' }}
+  spam_id: "PHONEBLOCK_SPAM_{{ seq }}"
+  whitelist_id: "PHONEBLOCK_WHITELIST_{{ seq }}"
+  tag: "phoneblock_call_{{ seq }}"
+  title: "{{ 'PhoneBlock: Call blocked' if blocked else 'PhoneBlock: Call' }}"
+  message: "{{ info.caller }}: {{ verdict }}"
+
+conditions:
+  # Only a new call: not the first state after a restart and not a refresh
+  # of the same call.
+  - condition: template
+    value_template: >-
+      {{ trigger.from_state is not none and trigger.to_state is not none
+         and trigger.from_state.state not in ['unknown', 'unavailable']
+         and trigger.to_state.state not in ['unknown', 'unavailable']
+         and seq is not none
+         and trigger.from_state.attributes.get('seq') != seq }}
+  - condition: template
+    value_template: >-
+      {{ calls == 'all'
+         or (calls == 'let_through' and not blocked)
+         or (calls == 'open' and open_call and not blocked) }}
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ other_notify_action | trim != '' }}"
+    then:
+      - action: "{{ other_notify_action | trim }}"
+        data:
+          title: "{{ title }}"
+          message: "{{ message }}"
+  - if:
+      - condition: template
+        value_template: "{{ notify_device != '' }}"
+    then:
+      - variables:
+          phone_action: >-
+            notify.mobile_app_{{ device_attr(notify_device, 'name') | slugify }}
+      - action: "{{ phone_action }}"
+        data:
+          title: "{{ title }}"
+          message: "{{ message }}"
+          data: >-
+            {% set d = {'tag': tag} %}
+            {% if dashboard_path %}
+              {% set d = dict(d, clickAction=dashboard_path, url=dashboard_path) %}
+            {% endif %}
+            {% if button == 'spam' %}
+              {% set d = dict(d, actions=[{'action': spam_id, 'title': 'Spam'}]) %}
+            {% elif button == 'whitelist' %}
+              {% set d = dict(d, actions=[{'action': whitelist_id,
+                                           'title': 'Whitelist'}]) %}
+            {% endif %}
+            {{ d }}
+      - if:
+          - condition: template
+            value_template: "{{ button != '' }}"
+        then:
+          - wait_for_trigger:
+              - trigger: event
+                event_type: mobile_app_notification_action
+                event_data:
+                  action: "{{ spam_id if button == 'spam' else whitelist_id }}"
+            timeout: !input button_timeout
+            continue_on_timeout: false
+          - if:
+              - condition: template
+                value_template: "{{ test_mode }}"
+            then:
+              - action: "{{ phone_action }}"
+                data:
+                  title: "PhoneBlock: Test mode"
+                  message: >-
+                    {{ 'Spam' if button == 'spam' else 'Whitelist' }} for
+                    {{ info.shown }} was not sent.
+                  data:
+                    tag: "{{ tag }}"
+            else:
+              - action: >-
+                  {{ 'phoneblock.report_spam' if button == 'spam'
+                     else 'phoneblock.mark_not_spam' }}
+                data: >-
+                  {{ {'number': info.number, 'config_entry_id': entry_id} }}
+              - action: "{{ phone_action }}"
+                data:
+                  title: "PhoneBlock"
+                  message: >-
+                    {{ info.shown }}
+                    {{ 'reported as spam' if button == 'spam'
+                       else 'added to the whitelist' }}.
+                  data:
+                    tag: "{{ tag }}"

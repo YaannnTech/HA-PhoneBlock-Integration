@@ -10,6 +10,8 @@
 - Adds Repairs warnings for persistent SIP registration and account problems.
 - Reads the dongle status every 60 seconds instead of every 10 minutes.
 - Ships the PhoneBlock icon for the integration and device pages.
+- Adds a call notification blueprint with Spam and Whitelist buttons for the
+  Companion app.
 
 ## 0.1.0 (unreleased)
 
