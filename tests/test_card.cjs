@@ -33,7 +33,7 @@ async function main() {
   const actions = [];
   card.hass = {
     language: "en",
-    states: { "sensor.calls": { state: "5", attributes: {
+    states: { "sensor.calls": { state: "7", attributes: {
       token_set: true, phonebook_available: false, config_entry_id: "entry",
       calls: [
         { number: "+49123", assessment: "unknown" },
@@ -41,12 +41,15 @@ async function main() {
         { number: "+49125", assessment: "spam" },
         { number: "anonymous", assessment: "unknown" },
         { number: "+49126", assessment: "legitimate" },
+        { number: "+49127", assessment: "unknown", display: "+49 127" },
+        { number: "+49128", assessment: "unknown", display: "SPAM: Sales" },
       ],
     } } },
     callService: async (...args) => { actions.push(args); },
   };
   let visible = buttons(card);
-  assert.deepEqual(visible.map((button) => button.textContent), ["Spam", "Not spam"]);
+  assert.deepEqual(visible.map((button) => button.textContent),
+    ["Spam", "Not spam", "Spam", "Spam"]);
   await visible[0].listeners.click();
   assert.deepEqual(actions[0], ["phoneblock", "report_spam", {
     number: "+49123", config_entry_id: "entry",
@@ -60,7 +63,7 @@ async function main() {
   card._hass.states["sensor.calls"].attributes.phonebook_available = true;
   card.render();
   visible = buttons(card);
-  assert.deepEqual(visible.map((button) => button.textContent), ["Spam"]);
+  assert.deepEqual(visible.map((button) => button.textContent), ["Spam", "Spam", "Spam"]);
   card._hass.states["sensor.calls"].attributes.token_set = false;
   card.render();
   assert.equal(buttons(card).length, 0);

@@ -106,7 +106,11 @@ class PhoneBlockCallsCard extends HTMLElement {
           .includes(call.assessment);
         const contactAction = state.attributes.phonebook_available && !call.display &&
           (open || (spam && call.assessment !== "name_pattern"));
-        const report = open && !call.display;
+        const display = call.display || "";
+        const numberDisplay = /\d/.test(display) && /^[+0-9 /().\t-]+$/.test(display);
+        const spamMarker = /^[ \t]*spam(?:$|[: \t\-_.])/i.test(display);
+        const contactName = display && !numberDisplay && !spamMarker;
+        const report = open && !contactName;
         const whitelist = spam && !contactAction;
         if (/^\+?[0-9]{3,31}$/.test(call.number || "") &&
             state.attributes.token_set && (report || whitelist)) {
