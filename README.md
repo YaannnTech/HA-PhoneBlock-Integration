@@ -208,23 +208,25 @@ notification such as `+49 30 765432: unknown caller`.
 
 - With the Home Assistant Companion app, the notification has a `Spam` button
   for unknown, suspect and error calls, or a `Whitelist` button for blocked
-  calls. Pressing it rates the number like the card does. Anonymous calls get
-  no button.
+  calls. Pressing it rates the number like the card does. Anonymous calls and
+  contacts get no `Spam` button.
 - Other notification actions, for example `notify.pushover`, get the same
   message without buttons.
 
 | Field | Meaning |
 | --- | --- |
 | Last call sensor | The PhoneBlock Last call sensor. |
-| Calls to notify about | Unknown or suspect calls let through (default), all let through, or all. |
+| Calls to notify about | Unknown, suspect or error calls let through (default), all let through, or all. |
 | Phone with the Companion app | Gets the notification with the button. |
 | Other notification action | Optional, gets the message without buttons. |
 | Dashboard path | Optional, opened when the notification is tapped. |
 | Buttons active for | How long a button press is handled, 2 hours by default. |
 | Test mode | Button presses only confirm and do not rate the number. |
 
-The notification arrives within 60 seconds of a call, when the Last call sensor
-updates. The texts are in English.
+The integration polls every 60 seconds and shows only the newest listed call,
+so a notification can come up to a minute late, and when several calls arrive
+between two polls, only the newest one gets a notification. The texts are in
+English.
 
 ## Entities
 

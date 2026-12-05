@@ -28,12 +28,12 @@ async def _settle():
         await asyncio.sleep(0)
 
 
-def _call(seq, assessment="unknown", number="+4930765432", blocked=False):
+def _call(seq, assessment="unknown", number="+4930765432", blocked=False, display=""):
     return {
         "seq": seq,
         "number": number,
         "display_number": "+49 30 765432",
-        "display": "",
+        "display": display,
         "assessment": assessment,
         "blocked": blocked,
         "config_entry_id": "entry1",
@@ -99,11 +99,13 @@ async def test_spam_button_reports_number(hass, setup):
     assert len(notify) == 1
     data = notify[0].data
     assert data["message"] == "+49 30 765432: unknown caller"
-    assert data["data"]["actions"] == [{"action": "PHONEBLOCK_SPAM_2", "title": "Spam"}]
-    assert data["data"]["tag"] == "phoneblock_call_2"
-    await _press(hass, "PHONEBLOCK_SPAM_1")
+    assert data["data"]["actions"] == [
+        {"action": "PHONEBLOCK_SPAM_entry1_2", "title": "Spam"}
+    ]
+    assert data["data"]["tag"] == "phoneblock_call_entry1_2"
+    await _press(hass, "PHONEBLOCK_SPAM_entry1_1")
     assert spam == []
-    await _press(hass, "PHONEBLOCK_SPAM_2")
+    await _press(hass, "PHONEBLOCK_SPAM_entry1_2")
     assert len(spam) == 1
     assert spam[0].data == {"number": "+4930765432", "config_entry_id": "entry1"}
     assert whitelist == []
@@ -115,7 +117,7 @@ async def test_test_mode_sends_nothing(hass, setup):
     start, notify, _, spam, _ = setup
     await start(test_mode=True)
     await _new_call(hass, 2)
-    await _press(hass, "PHONEBLOCK_SPAM_2")
+    await _press(hass, "PHONEBLOCK_SPAM_entry1_2")
     assert spam == []
     assert notify[-1].data["title"] == "PhoneBlock: Test mode"
 
@@ -127,7 +129,7 @@ async def test_blocked_call_offers_whitelist_when_selected(hass, setup):
     await _new_call(hass, 2, assessment="spam_list", blocked=True)
     assert notify[0].data["title"] == "PhoneBlock: Call blocked"
     assert notify[0].data["data"]["actions"][0]["title"] == "Whitelist"
-    await _press(hass, "PHONEBLOCK_WHITELIST_2")
+    await _press(hass, "PHONEBLOCK_WHITELIST_entry1_2")
     assert len(whitelist) == 1
 
 
@@ -164,3 +166,17 @@ async def test_other_notify_action_without_phone(hass, setup):
         "title": "PhoneBlock: Call",
         "message": "+49 30 765432: unknown caller",
     }
+
+
+async def test_first_call_after_empty_list_and_contacts(hass, setup):
+    """Notify for the first call ever; no Spam button for contacts."""
+    start, notify, _, _, _ = setup
+    hass.states.async_set(SENSOR, "unknown", {})
+    await start()
+    await _new_call(hass, 1)
+    assert len(notify) == 1
+    await _new_call(hass, 2, display="Erika Mustermann")
+    assert notify[1].data["message"] == "Erika Mustermann: unknown caller"
+    assert "actions" not in notify[1].data["data"]
+    await _new_call(hass, 3, display="SPAM: Werbung")
+    assert notify[2].data["data"]["actions"][0]["title"] == "Spam"

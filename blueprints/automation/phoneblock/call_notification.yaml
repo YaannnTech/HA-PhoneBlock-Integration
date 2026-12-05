@@ -75,7 +75,8 @@ blueprint:
         boolean:
 
 mode: parallel
-max: 10
+# Each call with a button waits for the press; keep room for many.
+max: 100
 
 triggers:
   - trigger: state
@@ -101,6 +102,12 @@ variables:
   blocked: "{{ call.get('blocked') is true }}"
   entry_id: "{{ call.get('config_entry_id') or '' }}"
   open_call: "{{ assessment in ['unknown', 'suspect', 'error'] }}"
+  # Same rule as the card: a caller name from the phone book is a contact.
+  contact: >-
+    {% set d = (call.get('display') or '') | string %}
+    {{ d != '' and not (d is match('^[+0-9 /().\t-]+$') and d is search('[0-9]'))
+       and not ((d | lower) is match('^[ \t]*spam($|[: \t._-])'))
+       and assessment != 'name_pattern' }}
   verdict: >-
     {{ {'unknown': 'unknown caller', 'suspect': 'suspected spam',
         'error': 'not checked (error)', 'legitimate': 'legitimate',
@@ -109,21 +116,21 @@ variables:
         'name_pattern': 'blocked (name pattern)'}.get(assessment, assessment) }}
   rateable: "{{ info.number is match('^[+]?[0-9]{3,31}$') }}"
   button: >-
-    {{ 'spam' if rateable and open_call and not blocked
+    {{ 'spam' if rateable and open_call and not blocked and not contact
        else 'whitelist' if rateable and blocked else '' }}
-  spam_id: "PHONEBLOCK_SPAM_{{ seq }}"
-  whitelist_id: "PHONEBLOCK_WHITELIST_{{ seq }}"
-  tag: "phoneblock_call_{{ seq }}"
+  spam_id: "PHONEBLOCK_SPAM_{{ entry_id }}_{{ seq }}"
+  whitelist_id: "PHONEBLOCK_WHITELIST_{{ entry_id }}_{{ seq }}"
+  tag: "phoneblock_call_{{ entry_id }}_{{ seq }}"
   title: "{{ 'PhoneBlock: Call blocked' if blocked else 'PhoneBlock: Call' }}"
   message: "{{ info.caller }}: {{ verdict }}"
 
 conditions:
-  # Only a new call: not the first state after a restart and not a refresh
-  # of the same call.
+  # Only a new call: not the first state after a restart or reload and not a
+  # refresh of the same call. "unknown" before means no call was listed yet.
   - condition: template
     value_template: >-
       {{ trigger.from_state is not none and trigger.to_state is not none
-         and trigger.from_state.state not in ['unknown', 'unavailable']
+         and trigger.from_state.state != 'unavailable'
          and trigger.to_state.state not in ['unknown', 'unavailable']
          and seq is not none
          and trigger.from_state.attributes.get('seq') != seq }}
