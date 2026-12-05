@@ -513,6 +513,39 @@ async def test_dial_prefix_refresh(hass, entry):
     assert client.calls.await_args_list == [call(1), call(100), call(1)]
 
 
+async def test_sensor_preserves_fetch_time_on_status_refresh(
+    hass, entry, aioclient_mock
+):
+    """Keep the original call sample time until the next full fetch."""
+    aioclient_mock.get(f"{BASE}/api/status", json=STATUS)
+    aioclient_mock.get(
+        f"{BASE}/api/calls?limit=1", json={"total": 1, "calls": [{"seq": 5}]}
+    )
+    aioclient_mock.get(
+        f"{BASE}/api/calls?limit=100",
+        json={"total": 1, "calls": [{"seq": 5, "number": "123", "age_s": 120}]},
+    )
+    clock = SimpleNamespace(monotonic=lambda: 0, time=lambda: clock.now, now=1000)
+    with patch("custom_components.phoneblock.coordinator.time", clock):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        coordinator = entry.runtime_data
+        assert (
+            hass.states.get("sensor.phoneblock_calls").attributes["fetched_at"] == 1000
+        )
+        clock.now = 1100
+        coordinator.invalidate_status()
+        await coordinator.async_refresh()
+        assert (
+            hass.states.get("sensor.phoneblock_calls").attributes["fetched_at"] == 1000
+        )
+        clock.now = 1200
+        coordinator.force_full_fetch()
+        await coordinator.async_refresh()
+        assert (
+            hass.states.get("sensor.phoneblock_calls").attributes["fetched_at"] == 1200
+        )
+
+
 async def test_calls_sensor(hass, entry, aioclient_mock):
     """Ignore old limit options and expose up to 100 calls."""
     rows = [
@@ -688,6 +721,69 @@ async def test_overlapping_actions_refresh_latest_status(hass, entry, api_mock):
                     await asyncio.gather(task, return_exceptions=True)
 
 
+async def test_overlapping_actions_refresh_latest_calls(hass, entry, api_mock):
+    """Do not lose a forced refresh while an older full fetch is in flight."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    coordinator = entry.runtime_data
+    full_started = asyncio.Event()
+    release_full = asyncio.Event()
+    second_rated = asyncio.Event()
+    rating = "old"
+
+    async def rate(number, *, spam):
+        nonlocal rating
+        if number == "+492222":
+            rating = "new"
+            second_rated.set()
+
+    async def calls(limit):
+        snapshot = rating
+        if limit == 100 and not full_started.is_set():
+            full_started.set()
+            await release_full.wait()
+        return {
+            "total": 1,
+            "calls": [{"seq": 1, "number": "123", "assessment": snapshot}],
+        }
+
+    with (
+        patch.object(coordinator.client, "rate", side_effect=rate),
+        patch.object(coordinator.client, "calls", side_effect=calls) as fetch_calls,
+    ):
+        first = asyncio.create_task(
+            hass.services.async_call(
+                DOMAIN, "report_spam", {"number": "+491111"}, blocking=True
+            )
+        )
+        second = None
+        try:
+            await asyncio.wait_for(full_started.wait(), 2)
+            second = asyncio.create_task(
+                hass.services.async_call(
+                    DOMAIN, "report_spam", {"number": "+492222"}, blocking=True
+                )
+            )
+            await asyncio.wait_for(second_rated.wait(), 2)
+            async with asyncio.timeout(2):
+                while coordinator._status_generation < 2:
+                    await asyncio.sleep(0)
+            release_full.set()
+            await asyncio.wait_for(asyncio.gather(first, second), 2)
+            assert fetch_calls.await_args_list == [
+                call(1),
+                call(100),
+                call(1),
+                call(100),
+            ]
+            assert coordinator.data["calls"][0]["assessment"] == "new"
+        finally:
+            release_full.set()
+            for task in (first, second):
+                if task and not task.done():
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+
+
 async def test_status_polling(hass, entry):
     """Poll calls each time and status on expiry or successful actions."""
     client = SimpleNamespace(
@@ -695,7 +791,7 @@ async def test_status_polling(hass, entry):
         status=AsyncMock(return_value=STATUS),
     )
     coordinator = PhoneBlockCoordinator(hass, entry, client)
-    clock = SimpleNamespace(monotonic=lambda: clock.now, now=0)
+    clock = SimpleNamespace(monotonic=lambda: clock.now, time=lambda: clock.now, now=0)
     with patch("custom_components.phoneblock.coordinator.time", clock):
         assert (await coordinator._async_update_data())["token_set"] is True
         clock.now = 599

@@ -200,7 +200,9 @@ class PhoneBlockCallsCard extends HTMLElement {
       }
       if (!this._sampleTimes.has(state)) {
         const updated = Date.parse(state.last_updated);
-        this._sampleTimes.set(state, Number.isFinite(updated) ? updated : Date.now());
+        const fetched = state.attributes.fetched_at;
+        this._sampleTimes.set(state, Number.isFinite(fetched) && fetched >= 0
+          ? fetched * 1000 : Number.isFinite(updated) ? updated : Date.now());
       }
       for (const call of calls.slice(0, this.config.max_rows)) {
         const row = document.createElement("div");

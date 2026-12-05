@@ -7,8 +7,9 @@
 - Supports the Home Assistant app and network dongles.
 - Displays dongle-style call verdicts, names, numbers and local times.
 - Adds a confirmation dialog and a card test mode for rating actions.
-- Polls the dongle every 60 seconds with a small change check and fetches the
-  full list only after new calls and every 15 minutes.
+- Polls every 60 seconds and checks for changes before fetching the full list.
+  Also fetches the full list at startup, after rating actions, when the newest
+  call has no sequence number, and every 15 minutes.
 - Adds the card options `visible_rows`, `hide_title`, `title` and `test_mode`.
 - Adds a visual card editor.
 - Formats numbers internationally where possible.

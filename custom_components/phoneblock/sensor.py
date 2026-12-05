@@ -46,6 +46,7 @@ class CallsSensor(CoordinatorEntity[PhoneBlockCoordinator], SensorEntity):
         """Expose the bounded card data without recording call details."""
         return {
             "calls": self.coordinator.data["calls"],
+            "fetched_at": self.coordinator.data["fetched_at"],
             "token_set": self.coordinator.data["token_set"],
             "phonebook_available": self.coordinator.data["phonebook_available"],
             "config_entry_id": self._entry_id,

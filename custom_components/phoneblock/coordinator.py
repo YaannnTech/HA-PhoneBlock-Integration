@@ -61,7 +61,8 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_total: int | None = None
         self._last_data: dict[str, Any] | None = None
         self._has_full_data = False
-        self._force_full_fetch = False
+        self._full_generation = 0
+        self._fetched_full_generation = 0
         self._full_time = 0.0
         # Older Home Assistant versions can run direct refreshes concurrently.
         self._refresh_lock = asyncio.Lock()
@@ -72,7 +73,7 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def force_full_fetch(self) -> None:
         """Request a full call list on the next refresh."""
-        self._force_full_fetch = True
+        self._full_generation += 1
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch the list and only retain data needed by the card."""
@@ -84,7 +85,7 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 seq_available = not newest_rows or newest_seq is not None
                 full_fetch = (
                     not self._has_full_data
-                    or self._force_full_fetch
+                    or self._fetched_full_generation != self._full_generation
                     # Rows can change without a new call (for example a
                     # rating in the dongle web UI), so refetch regularly.
                     or time.monotonic() - self._full_time >= FULL_REFRESH_SECONDS
@@ -94,7 +95,9 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
                 previous_data = self._last_data
                 if full_fetch:
+                    full_generation = self._full_generation
                     calls = await self.client.calls(CALL_LIMIT)
+                    fetched_at = time.time()
                     rows, total = self._validate_calls(calls)
                     seq = rows[0].get("seq") if rows else None
                 else:
@@ -102,6 +105,7 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         raise PhoneBlockError("invalid_response")
                     rows = None
                     total = previous_data["total"]
+                    fetched_at = previous_data["fetched_at"]
                 refresh_status = (
                     self._status is None
                     or time.monotonic() - self._status_time >= 600
@@ -148,13 +152,18 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         call_rows, display_numbers, strict=True
                     ):
                         call["display_number"] = display_number
-                data = {"total": total, "calls": call_rows, **self._status}
+                data = {
+                    "total": total,
+                    "calls": call_rows,
+                    "fetched_at": fetched_at,
+                    **self._status,
+                }
                 self._last_data = data
                 if full_fetch:
                     self._last_seq = seq
                     self._last_total = total
                     self._has_full_data = True
-                    self._force_full_fetch = False
+                    self._fetched_full_generation = full_generation
                     self._full_time = time.monotonic()
                 return data
         except PhoneBlockError as err:
