@@ -456,6 +456,35 @@ async def test_unchanged_calls_skip_full_fetch_and_state_write(
     )
 
 
+async def test_full_refresh_after_fifteen_minutes(hass, entry, aioclient_mock):
+    """Refetch the whole list after 15 minutes even without a new call."""
+    aioclient_mock.get(f"{BASE}/api/status", json=STATUS)
+    aioclient_mock.get(
+        f"{BASE}/api/calls?limit=1",
+        json={"total": 1, "calls": [{"seq": 5}]},
+    )
+    aioclient_mock.get(
+        f"{BASE}/api/calls?limit=100",
+        json={"total": 1, "calls": [{"seq": 5, "number": "123"}]},
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    unchanged = {"total": 1, "calls": [{"seq": 5, "number": "123"}]}
+    coordinator.client.calls = AsyncMock(return_value=unchanged)
+
+    # Just before the limit: only the cheap check.
+    coordinator._full_time -= 899
+    await coordinator.async_refresh()
+    assert coordinator.client.calls.await_args_list == [call(1)]
+
+    # After 15 minutes: the full list again, although seq is unchanged.
+    coordinator.client.calls.reset_mock()
+    coordinator._full_time -= 2
+    await coordinator.async_refresh()
+    assert coordinator.client.calls.await_args_list == [call(1), call(100)]
+
+
 async def test_dial_prefix_refresh(hass, entry):
     """Apply a changed prefix after status invalidation."""
     client = SimpleNamespace(

@@ -26,6 +26,7 @@ CALL_FIELDS = (
     "range_votes",
 )
 _LOGGER = logging.getLogger(__name__)
+FULL_REFRESH_SECONDS = 900
 
 
 class _Status(TypedDict):
@@ -61,6 +62,7 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_data: dict[str, Any] | None = None
         self._has_full_data = False
         self._force_full_fetch = False
+        self._full_time = 0.0
         # Older Home Assistant versions can run direct refreshes concurrently.
         self._refresh_lock = asyncio.Lock()
 
@@ -83,6 +85,9 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 full_fetch = (
                     not self._has_full_data
                     or self._force_full_fetch
+                    # Rows can change without a new call (for example a
+                    # rating in the dongle web UI), so refetch regularly.
+                    or time.monotonic() - self._full_time >= FULL_REFRESH_SECONDS
                     or not seq_available
                     or newest_total != self._last_total
                     or newest_seq != self._last_seq
@@ -150,6 +155,7 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self._last_total = total
                     self._has_full_data = True
                     self._force_full_fetch = False
+                    self._full_time = time.monotonic()
                 return data
         except PhoneBlockError as err:
             if err.code == "access_protection":
