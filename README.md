@@ -90,7 +90,7 @@ Choose `Home Assistant app` to find the app automatically, or choose
 | Personal blocklist | Sensor | Number of entries in the personal blocklist. |
 | Last blocklist check | Timestamp sensor | Time of the last blocklist sync attempt. |
 | SIP registration | Binary sensor | On while registered with the router. |
-| PhoneBlock account | Binary sensor | On when no account is linked or it is rejected. |
+| Account | Binary sensor | On when no account is linked or it is rejected. |
 | Blocklist update | Binary sensor | On when the last blocklist update failed. |
 
 The call counters come from the dongle and reset when it restarts. Home Assistant

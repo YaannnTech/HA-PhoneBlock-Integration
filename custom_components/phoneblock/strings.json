@@ -44,7 +44,7 @@
     },
     "binary_sensor": {
       "sip_registration": {"name": "SIP registration"},
-      "account": {"name": "PhoneBlock account"},
+      "account": {"name": "Account"},
       "blocklist_update": {"name": "Blocklist update"}
     }
   },
