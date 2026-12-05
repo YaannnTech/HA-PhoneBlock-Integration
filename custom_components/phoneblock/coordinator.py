@@ -1,5 +1,6 @@
 """Coordinate polling of the local PhoneBlock API."""
 
+import asyncio
 import logging
 import time
 from datetime import timedelta
@@ -35,6 +36,8 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._status_time = 0.0
         self._status_generation = 0
         self._fetched_generation = -1
+        # Older Home Assistant versions can run direct refreshes concurrently.
+        self._status_lock = asyncio.Lock()
 
     def invalidate_status(self) -> None:
         """Request fresh action availability after a successful action."""
@@ -50,29 +53,32 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 raise PhoneBlockError("invalid_response")
             if any(not isinstance(row, dict) for row in rows):
                 raise PhoneBlockError("invalid_response")
-            if (
-                self._status is None
-                or time.monotonic() - self._status_time >= 600
-                or self._fetched_generation != self._status_generation
-            ):
-                generation = self._status_generation
-                status = await self.client.status()
-                self._status = {
-                    "token_set": bool(status.get("phoneblock", {}).get("token_set")),
-                    "phonebook_available": bool(
-                        status.get("phonebook", {}).get("available")
-                    ),
+            async with self._status_lock:
+                if (
+                    self._status is None
+                    or time.monotonic() - self._status_time >= 600
+                    or self._fetched_generation != self._status_generation
+                ):
+                    generation = self._status_generation
+                    status = await self.client.status()
+                    self._status = {
+                        "token_set": bool(
+                            status.get("phoneblock", {}).get("token_set")
+                        ),
+                        "phonebook_available": bool(
+                            status.get("phonebook", {}).get("available")
+                        ),
+                    }
+                    self._status_time = time.monotonic()
+                    self._fetched_generation = generation
+                return {
+                    "total": total,
+                    "calls": [
+                        {key: row.get(key) for key in CALL_FIELDS}
+                        for row in rows[:MAX_CALLS]
+                    ],
+                    **self._status,
                 }
-                self._status_time = time.monotonic()
-                self._fetched_generation = generation
-            return {
-                "total": total,
-                "calls": [
-                    {key: row.get(key) for key in CALL_FIELDS}
-                    for row in rows[:MAX_CALLS]
-                ],
-                **self._status,
-            }
         except PhoneBlockError as err:
             if err.code == "access_protection":
                 raise UpdateFailed(

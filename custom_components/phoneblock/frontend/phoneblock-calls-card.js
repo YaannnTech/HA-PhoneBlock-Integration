@@ -26,8 +26,10 @@ class PhoneBlockCallsCard extends HTMLElement {
   set hass(hass) {
     const previous = this._hass && this.config &&
       this._hass.states[this.config.entity];
+    const previousLanguage = this._hass && this._hass.language;
     this._hass = hass;
-    if (this.config && (!this._rendered || previous !== hass.states[this.config.entity])) {
+    if (this.config && (!this._rendered || previousLanguage !== hass.language ||
+        previous !== hass.states[this.config.entity])) {
       this.render();
     }
   }
@@ -100,8 +102,9 @@ class PhoneBlockCallsCard extends HTMLElement {
         name.textContent = call.display || call.number || "-";
         const time = document.createElement("div");
         time.className = "time";
-        if (call.epoch_s > 0) {
-          const seconds = Math.max(0, Math.floor(Date.now() / 1000 - call.epoch_s));
+        if (call.epoch_s > 0 || (Number.isFinite(call.age_s) && call.age_s >= 0)) {
+          const age = call.epoch_s > 0 ? Date.now() / 1000 - call.epoch_s : call.age_s;
+          const seconds = Math.max(0, Math.floor(age));
           const minutes = Math.floor(seconds / 60);
           const value = minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h`;
           time.textContent = de ? `${text.ago} ${value}` : `${value} ${text.ago}`;

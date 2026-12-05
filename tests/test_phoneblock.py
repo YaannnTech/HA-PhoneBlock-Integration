@@ -1,5 +1,6 @@
 """Tests for PhoneBlock flows, polling, and services."""
 
+import asyncio
 import subprocess
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -254,9 +255,7 @@ async def test_service_success(hass, entry, api_mock, service, path):
     api_mock.post(f"{BASE}{path}", json={"ok": True})
     assert await hass.config_entries.async_setup(entry.entry_id)
     coordinator = entry.runtime_data
-    with patch.object(
-        coordinator, "async_request_refresh", new_callable=AsyncMock
-    ) as refresh:
+    with patch.object(coordinator, "async_refresh", new_callable=AsyncMock) as refresh:
         await hass.services.async_call(
             DOMAIN, service, {"number": "+491234"}, blocking=True
         )
@@ -284,6 +283,65 @@ async def test_service_refreshes_status(hass, entry, api_mock):
         call for call in api_mock.mock_calls if str(call[1]) == f"{BASE}/api/status"
     ]
     assert len(status_requests) == 2
+
+
+async def test_overlapping_actions_refresh_latest_status(hass, entry, api_mock):
+    """Keep the second action's status when it finishes during a refresh."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    coordinator = entry.runtime_data
+    status_started = asyncio.Event()
+    release_status = asyncio.Event()
+    second_rated = asyncio.Event()
+    token_set = False
+
+    async def rate(number, *, spam):
+        nonlocal token_set
+        if number == "+492222":
+            token_set = True
+            second_rated.set()
+
+    async def status():
+        snapshot = token_set
+        if not status_started.is_set():
+            status_started.set()
+            await release_status.wait()
+        return {
+            "phoneblock": {"token_set": snapshot},
+            "phonebook": {"available": False},
+        }
+
+    with (
+        patch.object(coordinator.client, "rate", side_effect=rate),
+        patch.object(coordinator.client, "status", side_effect=status) as fetch_status,
+    ):
+        first = asyncio.create_task(
+            hass.services.async_call(
+                DOMAIN, "report_spam", {"number": "+491111"}, blocking=True
+            )
+        )
+        second = None
+        try:
+            await asyncio.wait_for(status_started.wait(), 2)
+            second = asyncio.create_task(
+                hass.services.async_call(
+                    DOMAIN, "report_spam", {"number": "+492222"}, blocking=True
+                )
+            )
+            await asyncio.wait_for(second_rated.wait(), 2)
+            async with asyncio.timeout(2):
+                while coordinator._status_generation < 2:
+                    await asyncio.sleep(0)
+            release_status.set()
+            await asyncio.wait_for(asyncio.gather(first, second), 2)
+            assert fetch_status.await_count == 2
+            assert coordinator.data["token_set"] is True
+            assert coordinator._fetched_generation == coordinator._status_generation
+        finally:
+            release_status.set()
+            for task in (first, second):
+                if task and not task.done():
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
 
 
 async def test_status_polling(hass, entry):
@@ -327,6 +385,51 @@ async def test_status_invalidation_during_fetch(hass, entry):
     await coordinator._async_update_data()
     await coordinator._async_update_data()
     assert client.status.await_count == 2
+
+
+async def test_concurrent_status_fetches_are_ordered(hass, entry):
+    """Prevent a slow older response from overwriting newer action status."""
+    first_started = asyncio.Event()
+    release_first = asyncio.Event()
+    second_calls = asyncio.Event()
+    client = SimpleNamespace(calls=AsyncMock(), status=AsyncMock())
+    coordinator = PhoneBlockCoordinator(hass, entry, client)
+
+    async def calls():
+        if client.calls.await_count == 2:
+            second_calls.set()
+        return {"total": 0, "calls": []}
+
+    async def status():
+        if client.status.await_count == 1:
+            first_started.set()
+            await release_first.wait()
+            return {"phoneblock": {"token_set": False}}
+        return STATUS
+
+    client.calls.side_effect = calls
+    client.status.side_effect = status
+    first = asyncio.create_task(coordinator._async_update_data())
+    second = None
+    try:
+        await asyncio.wait_for(first_started.wait(), 2)
+        coordinator.invalidate_status()
+        second = asyncio.create_task(coordinator._async_update_data())
+        await asyncio.wait_for(second_calls.wait(), 2)
+        assert client.status.await_count == 1
+        release_first.set()
+        first_data, second_data = await asyncio.wait_for(
+            asyncio.gather(first, second), 2
+        )
+        assert first_data["token_set"] is False
+        assert second_data["token_set"] is True
+        assert coordinator._status["token_set"] is True
+    finally:
+        release_first.set()
+        for task in (first, second):
+            if task and not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
 
 
 async def test_service_entry_validation(hass, entry, api_mock):

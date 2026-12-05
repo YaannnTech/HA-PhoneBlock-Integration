@@ -90,6 +90,9 @@ async function main() {
   const request = buttons(pendingCard)[0].listeners.click();
   pendingCard.hass = { ...hass, states: { ...hass.states, other: {} } };
   assert.equal(pendingCard.children[0], firstRender);
+  pendingCard.hass = { ...hass, language: "de" };
+  assert.notEqual(pendingCard.children[0], firstRender);
+  assert.equal(pendingCard.children[0].children[1].textContent, "Anrufe");
   pendingCard.hass = { ...hass, states: { "sensor.calls": { ...state } } };
   assert.notEqual(pendingCard.children[0], firstRender);
   const secondRequest = buttons(pendingCard)[0].listeners.click();
@@ -106,5 +109,25 @@ async function main() {
   german.setConfig({ entity: "sensor.calls" });
   german.hass = { language: "de", states: {}, callService: hass.callService };
   assert.equal(german.children[0].children[2].textContent, "Nicht verf\u00fcgbar");
+
+  const times = new Card();
+  times.setConfig({ entity: "sensor.calls" });
+  times.hass = { language: "en", states: { "sensor.calls": {
+    state: "9", attributes: { calls: [
+      { epoch_s: 0, age_s: 125 },
+      { age_s: 3600 },
+      { epoch_s: 0, age_s: 0 },
+      { epoch_s: 0, age_s: -1 },
+      { epoch_s: 0 },
+      { epoch_s: 0, age_s: null },
+      { epoch_s: 0, age_s: "125" },
+      { epoch_s: 0, age_s: Infinity },
+      { epoch_s: Math.floor(Date.now() / 1000) - 120, age_s: 3600 },
+    ] },
+  } } };
+  assert.deepEqual(times.children[0].children.slice(2).map(
+    (row) => row.children[0].children[1].textContent
+  ), ["2 min ago", "1 h ago", "0 min ago", "Time unknown", "Time unknown",
+    "Time unknown", "Time unknown", "Time unknown", "2 min ago"]);
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });
