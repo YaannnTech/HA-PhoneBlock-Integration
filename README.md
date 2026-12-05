@@ -8,14 +8,16 @@ dongle or the PhoneBlock Home Assistant app.
   <img src="docs/card-dark.png" alt="PhoneBlock Recent Calls card" width="480">
 </picture>
 
-The screenshots use made-up demo data.
+## Background
 
 [PhoneBlock](https://phoneblock.net) by
 [Bernhard Haumacher](https://github.com/haumacher) is a community-driven spam
 call blocker. It registers as a SIP phone on a Fritz!Box or other SIP router
-and catches spam calls before your phone rings. It runs either on the
-[PhoneBlock dongle][dongle] or as the [PhoneBlock Home Assistant app][ha-app]
-by YaannnTech. This integration, also by YaannnTech, works with both.
+and catches spam calls before your phone rings. It runs on various platforms,
+such as the ESP32-based [PhoneBlock dongle][dongle] or the
+[PhoneBlock Home Assistant app][ha-app].
+
+This integration and its card work with all of them.
 
 ## What it does
 
@@ -33,10 +35,13 @@ by YaannnTech. This integration, also by YaannnTech, works with both.
 
 ## Installation
 
-### HACS
+### Marketplace (formerly HACS)
 
-Add `YaannnTech/HA-PhoneBlock-Integration` as a custom repository in HACS and
-select the `Integration` category. Install PhoneBlock, then restart Home Assistant.
+[![Open in the Marketplace][market-badge]][market]
+
+Or add `YaannnTech/HA-PhoneBlock-Integration` as a custom repository in the
+Marketplace (HACS before Home Assistant 2026.11) and select the `Integration`
+category. Install PhoneBlock, then restart Home Assistant.
 
 ### Manual
 
@@ -45,20 +50,14 @@ then restart Home Assistant.
 
 ## Setup
 
-Go to Settings > Devices & services > Add integration and select `PhoneBlock`.
+[![Add PhoneBlock to Home Assistant][setup-badge]][setup]
 
-Choose `Home Assistant app` to find the app automatically through the
-Supervisor, or choose `Device on the network` and enter the
+Or, in Home Assistant, go to Settings > Devices & services > Add integration
+and select `PhoneBlock`.
+
+Choose `Home Assistant app` to find the app automatically, or choose
+`Device on the network` and enter the
 `Host or IP address, optionally with port`.
-
-After setup, open the PhoneBlock integration and select `Configure` to change
-`Number of calls`.
-
-## Options
-
-| Option | Range | Default | Description |
-| --- | --- | --- | --- |
-| Number of calls | 5-100 | 20 | Maximum recent calls fetched by the sensor. |
 
 ## The card
 
@@ -159,5 +158,9 @@ This repository is licensed under the MIT License. See [LICENSE](LICENSE).
 PhoneBlock firmware is GPL-3.0, and no firmware code is included in this
 repository.
 
-[ha-app]: https://github.com/YaannnTech/HA-Apps/tree/main/phoneblock_dongle
+[ha-app]: https://yaannntech.github.io/HA-Apps/phoneblock_dongle/
 [dongle]: https://phoneblock.net/phoneblock/dongle
+[market]: https://my.home-assistant.io/redirect/marketplace_repository/?owner=YaannnTech&repository=HA-PhoneBlock-Integration&category=integration
+[market-badge]: https://my.home-assistant.io/badges/marketplace_repository.svg
+[setup]: https://my.home-assistant.io/redirect/config_flow_start/?domain=phoneblock
+[setup-badge]: https://my.home-assistant.io/badges/config_flow_start.svg
