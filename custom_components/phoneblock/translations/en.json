@@ -57,7 +57,7 @@
     "account_problem": {
       "title": "PhoneBlock account problem",
       "description":
-        "Spam / Whitelist need a linked PhoneBlock account on the dongle. Link it in the dongle web UI."
+        "No working account on the dongle. Spam and Whitelist need one. Link it in the dongle web UI."
     }
   },
   "exceptions": {

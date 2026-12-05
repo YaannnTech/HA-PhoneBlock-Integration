@@ -190,8 +190,10 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     ]
                 else:
                     call_rows = [dict(call) for call in previous_data["calls"]]
-                if full_fetch or previous_status is None or (
-                    status["dial_prefix"] != previous_status["dial_prefix"]
+                if (
+                    full_fetch
+                    or previous_status is None
+                    or (status["dial_prefix"] != previous_status["dial_prefix"])
                 ):
                     display_numbers = await self.hass.async_add_executor_job(
                         format_numbers,
@@ -266,9 +268,9 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         registry = dr.async_get(self.hass)
         for device in dr.async_entries_for_config_entry(registry, self._entry_id):
             if (
-                (DOMAIN, self._entry_id) in device.identifiers
-                and device.sw_version != version
-            ):
+                DOMAIN,
+                self._entry_id,
+            ) in device.identifiers and device.sw_version != version:
                 registry.async_update_device(device.id, sw_version=version)
 
     @staticmethod

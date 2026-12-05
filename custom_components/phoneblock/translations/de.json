@@ -39,7 +39,7 @@
       "legitimate_calls": {"name": "Legitime Anrufe"},
       "call_errors": {"name": "Anruffehler"},
       "community_blocklist_size": {"name": "Community-Blockliste"},
-      "personal_blocklist_size": {"name": "Persönliche Blockliste"},
+      "personal_blocklist_size": {"name": "Pers\u00f6nliche Blockliste"},
       "last_blocklist_update": {"name": "Letzte Blocklisten-Aktualisierung"}
     },
     "binary_sensor": {
@@ -50,14 +50,14 @@
   },
   "issues": {
     "sip_not_registered": {
-      "title": "SIP-Registrierung nicht verfügbar",
+      "title": "SIP-Registrierung nicht verf\u00fcgbar",
       "description":
-        "Der Dongle ist nicht beim SIP-Server registriert. Prüfe die Weboberfläche und die SIP-Verbindung."
+        "Der Dongle ist nicht beim SIP-Server registriert. SIP-Einstellungen im Dongle pr\u00fcfen."
     },
     "account_problem": {
       "title": "Problem mit dem PhoneBlock-Konto",
       "description":
-        "Spam und Whitelist brauchen ein PhoneBlock-Konto. Verknüpfe es in der Dongle-Weboberfläche."
+        "Kein g\u00fcltiges Konto am Dongle. Spam und Whitelist brauchen eins. Im Dongle verkn\u00fcpfen."
     }
   },
   "exceptions": {

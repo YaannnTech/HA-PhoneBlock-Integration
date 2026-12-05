@@ -6,7 +6,7 @@
 - Adds SIP, account and blocklist status entities and firmware version
   information.
 - Adds Repairs warnings for persistent SIP registration and account problems.
-- Fetches status on every refresh.
+- Reads the dongle status every 60 seconds instead of every 10 minutes.
 
 ## 0.1.0 (unreleased)
 
