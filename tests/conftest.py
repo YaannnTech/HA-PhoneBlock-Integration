@@ -22,7 +22,6 @@ STATUS = {
         "last_ago_s": 55978,
     },
     "time": {"valid": True, "epoch_s": 1796489473},
-    "counters": {"spam_blocked": 0, "legitimate": 1, "errors": 0},
     "dial_prefix": "+49",
     "dial_prefix_set": True,
 }
@@ -66,5 +65,7 @@ def api_mock(aioclient_mock):
     aioclient_mock.get(f"{BASE}/api/status", json=STATUS)
     aioclient_mock.get(f"{BASE}/api/calls?limit=1", json={"total": 0, "calls": []})
     calls_url = f"{BASE}/api/calls?limit=100"
+    aioclient_mock.get(calls_url, json={"total": 0, "calls": []})
+    calls_url = f"{BASE}/api/calls?limit=200"
     aioclient_mock.get(calls_url, json={"total": 0, "calls": []})
     return aioclient_mock

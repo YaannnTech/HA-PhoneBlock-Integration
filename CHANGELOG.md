@@ -2,7 +2,8 @@
 
 ## 0.2.0 (unreleased)
 
-- Adds call counters for Home Assistant long-term statistics.
+- Adds persistent call counters computed from the call list.
+- Adds a Last call sensor for automations and redacted diagnostics.
 - Adds SIP, account and blocklist status entities and firmware version
   information.
 - Adds Repairs warnings for persistent SIP registration and account problems.

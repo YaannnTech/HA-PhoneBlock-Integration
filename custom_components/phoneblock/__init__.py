@@ -17,6 +17,7 @@ from homeassistant.exceptions import (
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
 
 from .api import PhoneBlockClient, PhoneBlockError
 from .const import CONF_KIND, CONF_SLUG, DOMAIN, KIND_APP
@@ -137,6 +138,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             async_get_clientsession(hass), url, is_app=entry.data[CONF_KIND] == KIND_APP
         ),
     )
+    await coordinator.async_load_counters()
     try:
         await coordinator.async_config_entry_first_refresh()
     except ConfigEntryNotReady as err:
@@ -164,12 +166,14 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload the entities and release the coordinator."""
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
+    await entry.runtime_data.async_save_counters()
     _delete_issues(hass, entry)
     return True
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Remove issues belonging to the deleted entry."""
+    """Remove stored counters and issues belonging to the deleted entry."""
+    await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.counters").async_remove()
     _delete_issues(hass, entry)
 
 

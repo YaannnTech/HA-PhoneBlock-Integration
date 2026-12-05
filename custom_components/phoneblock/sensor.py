@@ -1,6 +1,6 @@
 """PhoneBlock call and status sensors."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -21,12 +21,16 @@ async def async_setup_entry(
 ) -> None:
     """Add the call and status sensors."""
     async_add_entities(
-        [CallsSensor(entry.runtime_data, entry)]
+        [
+            CallsSensor(entry.runtime_data, entry),
+            LastCallSensor(entry.runtime_data, entry),
+        ]
         + [
             StatusSensor(entry.runtime_data, entry, key, section, field)
             for key, section, field in (
-                ("spam_blocked", "counters", "spam_blocked"),
-                ("legitimate_calls", "counters", "legitimate"),
+                ("all_calls", "counters", "all"),
+                ("blocked_calls", "counters", "blocked"),
+                ("calls_let_through", "counters", "let_through"),
                 ("call_errors", "counters", "errors"),
                 ("community_blocklist_size", "blocklist", "community_size"),
                 ("personal_blocklist_size", "blocklist", "personal_size"),
@@ -79,9 +83,6 @@ class StatusSensor(PhoneBlockEntity, SensorEntity):
         self._section = section
         self._field = field
         if section == "counters":
-            # The dongle keeps these counters in RAM and resets them to 0 on every
-            # restart; TOTAL_INCREASING makes Home Assistant treat a drop as a meter
-            # reset so long-term statistics keep counting.
             self._attr_state_class = SensorStateClass.TOTAL_INCREASING
         else:
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -93,4 +94,41 @@ class StatusSensor(PhoneBlockEntity, SensorEntity):
     @property
     def native_value(self) -> int | datetime | None:
         """Return the validated value."""
-        return self.coordinator.data[self._section][self._field]
+        section = self.coordinator.data[self._section]
+        return section[self._field] if section is not None else None
+
+
+class LastCallSensor(PhoneBlockEntity, SensorEntity):
+    """Expose the newest call for automations."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, coordinator: PhoneBlockCoordinator, entry: ConfigEntry) -> None:
+        """Initialize the last call sensor."""
+        super().__init__(coordinator, entry, "last_call")
+        self._entry_id = entry.entry_id
+
+    @property
+    def native_value(self) -> datetime | None:
+        """Return the newest call time in UTC, if valid."""
+        call = self.coordinator.data["last_call"]
+        epoch = call["epoch_s"] if call else None
+        if type(epoch) is not int or epoch <= 0:
+            return None
+        try:
+            return datetime.fromtimestamp(epoch, UTC)
+        except (OverflowError, OSError, ValueError):
+            return None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        """Expose the newest call and its unmodified number."""
+        call = self.coordinator.data["last_call"]
+        return {
+            **(
+                {key: value for key, value in call.items() if key != "epoch_s"}
+                if call
+                else {}
+            ),
+            "config_entry_id": self._entry_id,
+        }

@@ -35,9 +35,11 @@
   "entity": {
     "sensor": {
       "calls": {"name": "Anrufe"},
-      "spam_blocked": {"name": "Blockierte Spam-Anrufe"},
-      "legitimate_calls": {"name": "Legitime Anrufe"},
+      "all_calls": {"name": "Alle Anrufe"},
+      "blocked_calls": {"name": "Blockierte Anrufe"},
+      "calls_let_through": {"name": "Durchgelassene Anrufe"},
       "call_errors": {"name": "Anruffehler"},
+      "last_call": {"name": "Letzter Anruf"},
       "community_blocklist_size": {"name": "Community-Blockliste"},
       "personal_blocklist_size": {"name": "Pers\u00f6nliche Blockliste"},
       "last_blocklist_check": {"name": "Letzte Blocklisten-Pr\u00fcfung"}

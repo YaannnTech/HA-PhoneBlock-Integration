@@ -10,6 +10,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import PhoneBlockClient, PhoneBlockError
@@ -29,6 +30,8 @@ CALL_FIELDS = (
 )
 _LOGGER = logging.getLogger(__name__)
 FULL_REFRESH_SECONDS = 900
+COUNTER_LIMIT = 200
+BLOCKED_ASSESSMENTS = frozenset({"spam", "spam_list", "blacklist", "name_pattern"})
 # A problem must last this long across successful status polls before Repairs
 # shows it, so a short drop or two quick polls after an action do not count.
 ISSUE_DELAY_SECONDS = 120
@@ -62,7 +65,6 @@ def _parse_status(status: dict[str, Any]) -> dict[str, Any]:
     phonebook = _section(status, "phonebook")
     sip = _section(status, "sip")
     blocklist = _section(status, "blocklist")
-    counters = _section(status, "counters")
     clock = _section(status, "time")
     prefix = status.get("dial_prefix")
     version = status.get("firmware_version")
@@ -101,14 +103,6 @@ def _parse_status(status: dict[str, Any]) -> dict[str, Any]:
             "personal_size": _integer(blocklist, "personal_size"),
             "last_update": last_update,
         },
-        "counters": {
-            key: (
-                value
-                if (value := _integer(counters, key)) is not None and value >= 0
-                else None
-            )
-            for key in ("spam_blocked", "legitimate", "errors")
-        },
         "firmware_version": version if isinstance(version, str) else None,
     }
 
@@ -129,6 +123,12 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             always_update=False,
         )
         self.client = client
+        self.store = Store[dict[str, int]](
+            hass, 1, f"{DOMAIN}.{entry.entry_id}.counters"
+        )
+        self.counters: dict[str, int] | None = None
+        self._seed_fetched = False
+        self.call_summary: dict[str, Any] = {}
         self._status: dict[str, Any] | None = None
         self._entry_id = entry.entry_id
         self._bad_since: dict[str, float | None] = {
@@ -147,6 +147,15 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._full_time = 0.0
         # Older Home Assistant versions can run direct refreshes concurrently.
         self._refresh_lock = asyncio.Lock()
+
+    async def async_load_counters(self) -> None:
+        """Load the counter snapshot before the first refresh."""
+        self.counters = await self.store.async_load()
+
+    async def async_save_counters(self) -> None:
+        """Flush pending counters when the entry unloads."""
+        if self.counters is not None:
+            await self.store.async_save(self.counters)
 
     def invalidate_status(self) -> None:
         """Request fresh action availability after a successful action."""
@@ -177,9 +186,37 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 previous_data = self._last_data
                 if full_fetch:
                     full_generation = self._full_generation
-                    calls = await self.client.calls(CALL_LIMIT)
+                    limit = (
+                        COUNTER_LIMIT
+                        if self.counters is None and not self._seed_fetched
+                        else CALL_LIMIT
+                    )
+                    calls = await self.client.calls(limit)
                     fetched_at = time.time()
                     rows, total = self._validate_calls(calls)
+                    seqs = [
+                        seq for row in rows if (seq := _integer(row, "seq")) is not None
+                    ]
+                    if (
+                        self.counters is not None
+                        and seqs
+                        and max(seqs) >= self.counters["last_seq"]
+                        and min(seqs) > self.counters["last_seq"] + 1
+                        and len(rows) == limit
+                        and limit < COUNTER_LIMIT
+                    ):
+                        calls = await self.client.calls(COUNTER_LIMIT)
+                        fetched_at = time.time()
+                        rows, total = self._validate_calls(calls)
+                        seqs = [
+                            seq
+                            for row in rows
+                            if (seq := _integer(row, "seq")) is not None
+                        ]
+                        if seqs and min(seqs) > self.counters["last_seq"] + 1:
+                            _LOGGER.info(
+                                "Call sequence gap after %s", self.counters["last_seq"]
+                            )
                     seq = rows[0].get("seq") if rows else None
                 else:
                     if previous_data is None:
@@ -212,10 +249,39 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         call_rows, display_numbers, strict=True
                     ):
                         call["display_number"] = display_number
+                if full_fetch:
+                    self._seed_fetched = True
+                    self._count_calls(rows)
+                    last_call = (
+                        {
+                            "seq": rows[0].get("seq"),
+                            "number": rows[0].get("number"),
+                            "display_number": call_rows[0]["display_number"],
+                            "display": rows[0].get("display"),
+                            "assessment": rows[0].get("assessment"),
+                            "blocked": isinstance(rows[0].get("assessment"), str)
+                            and rows[0]["assessment"] in BLOCKED_ASSESSMENTS,
+                            "epoch_s": rows[0].get("epoch_s"),
+                        }
+                        if rows
+                        else None
+                    )
+                    self.call_summary = self._summarize_calls(rows)
+                else:
+                    last_call = previous_data["last_call"]
+                    if last_call is not None and call_rows:
+                        last_call = {
+                            **last_call,
+                            "display_number": call_rows[0]["display_number"],
+                        }
                 data = {
                     "total": total,
                     "calls": call_rows,
                     "fetched_at": fetched_at,
+                    "last_call": last_call,
+                    "counters": dict(self.counters)
+                    if self.counters is not None
+                    else None,
                     **status,
                 }
                 self._status = status
@@ -244,6 +310,70 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise UpdateFailed(f"PhoneBlock: {err}") from err
         except AttributeError as err:
             raise UpdateFailed(f"PhoneBlock: {err}") from err
+
+    def _count_calls(self, rows: list[dict[str, Any]]) -> None:
+        valid = {
+            seq: row
+            for row in reversed(rows)
+            if (seq := _integer(row, "seq")) is not None
+        }
+        if not valid:
+            return
+        counters = dict(
+            self.counters
+            or {"last_seq": 0, "all": 0, "blocked": 0, "let_through": 0, "errors": 0}
+        )
+        seed_or_reset = self.counters is None or max(valid) < counters["last_seq"]
+        if seed_or_reset:
+            counters["last_seq"] = 0
+        for seq, row in sorted(valid.items()):
+            if not seed_or_reset and seq <= counters["last_seq"]:
+                continue
+            assessment = row.get("assessment")
+            # The first observed assessment is final for counting, even if rated later.
+            if assessment != "test":
+                counters["all"] += 1
+                if isinstance(assessment, str) and assessment in BLOCKED_ASSESSMENTS:
+                    counters["blocked"] += 1
+                elif assessment == "error":
+                    counters["errors"] += 1
+                else:
+                    counters["let_through"] += 1
+        counters["last_seq"] = max(valid)
+        if counters != self.counters:
+            self.counters = counters
+            self.store.async_delay_save(lambda: dict(self.counters), 30)
+
+    @staticmethod
+    def _summarize_calls(rows: list[dict[str, Any]]) -> dict[str, Any]:
+        assessments = {
+            "legitimate",
+            "suspect",
+            "spam",
+            "spam_list",
+            "blacklist",
+            "name_pattern",
+            "test",
+            "error",
+            "unknown",
+        }
+        counts: dict[str, int] = {}
+        seqs = []
+        for row in rows:
+            assessment = row.get("assessment")
+            key = (
+                assessment
+                if isinstance(assessment, str) and assessment in assessments
+                else "unknown"
+            )
+            counts[key] = counts.get(key, 0) + 1
+            if (seq := _integer(row, "seq")) is not None:
+                seqs.append(seq)
+        return {
+            "assessments": counts,
+            "newest_seq": max(seqs) if seqs else None,
+            "oldest_seq": min(seqs) if seqs else None,
+        }
 
     def _update_issues(self, status: dict[str, Any]) -> None:
         registered = status["sip"]["registered"]

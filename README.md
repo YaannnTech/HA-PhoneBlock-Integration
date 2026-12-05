@@ -83,9 +83,11 @@ Choose `Home Assistant app` to find the app automatically, or choose
 | Entity | Type | Meaning |
 | --- | --- | --- |
 | Calls | Sensor | Number of listed calls, with recent calls as attributes. |
-| Spam calls blocked | Sensor | Spam calls blocked by the dongle. |
-| Legitimate calls | Sensor | Legitimate calls counted by the dongle. |
-| Call errors | Sensor | Call errors counted by the dongle. |
+| All calls | Sensor | Counted calls, excluding test calls. |
+| Blocked calls | Sensor | Calls blocked by the dongle. |
+| Calls let through | Sensor | Calls not blocked, excluding errors and test calls. |
+| Call errors | Sensor | Calls with an error assessment. |
+| Last call | Timestamp sensor | Newest call time and details for automations. |
 | Community blocklist | Sensor | Number of entries in the community blocklist. |
 | Personal blocklist | Sensor | Number of entries in the personal blocklist. |
 | Last blocklist check | Timestamp sensor | Time of the last blocklist sync attempt. |
@@ -93,9 +95,18 @@ Choose `Home Assistant app` to find the app automatically, or choose
 | Account | Binary sensor | On when no account is linked or it is rejected. |
 | Blocklist update | Binary sensor | On when the last blocklist update failed. |
 
-The call counters come from the dongle and reset when it restarts. Home Assistant
-long-term statistics keep counting across resets. Calls counted in the minute
-before a restart can be missing, because the integration polls every 60 seconds.
+The call counters come from the call list and count each call once. They survive
+dongle and Home Assistant restarts. At setup, they start with the calls still
+listed on the dongle, up to 200, or 50 on ESP32 dongles with 4 MB flash. Calls
+can be missed if Home Assistant is offline long enough for new calls to push
+them out of the list.
+
+The Last call sensor provides the newest call details for automations.
+
+## Diagnostics
+
+Download diagnostics from Settings > Devices & services > PhoneBlock > menu >
+Download diagnostics. Numbers, names, addresses and URLs are removed.
 
 ## Repairs
 
@@ -196,7 +207,7 @@ attributes to Home Assistant users who can read the sensor.
 ## Roadmap
 
 - Events.
-- Diagnostics and additional device information.
+- Additional device information.
 
 ## License
 
