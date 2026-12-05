@@ -1,8 +1,9 @@
 # PhoneBlock Dongle Integration for Home Assistant
 
-A Home Assistant integration with a dashboard card for the PhoneBlock dongle or
-the PhoneBlock Home Assistant app. It shows your calls in Home Assistant and lets
-you mark them as Spam or add them to the Whitelist.
+A Home Assistant integration with a dashboard card for PhoneBlock, whether it
+runs on a dongle, as the PhoneBlock Home Assistant app, in Docker or on Linux.
+It shows your calls in Home Assistant and lets you mark them as Spam or add
+them to the Whitelist.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/card-light.png">
@@ -20,10 +21,11 @@ such as the ESP32-based [PhoneBlock dongle][dongle] or the
 
 This integration and its card work with all of them.
 
-## Why a card next to the dongle web UI?
+## Why a card next to the PhoneBlock web UI?
 
-The dongle web UI is an admin interface that shows all settings. On a dongle
-it has its own address and can be protected by a sign-in. In the Home
+The PhoneBlock web UI is an admin interface that shows all settings. On a
+dongle, in Docker or on Linux it has its own address and can be protected by a
+sign-in. In the Home
 Assistant app, it opens from the sidebar for Home Assistant admins only.
 Household members who only want to see who called rarely open it, or cannot.
 
@@ -32,7 +34,7 @@ Its dashboards run on a tablet on the wall or in the Home Assistant app on a
 mobile phone, and each household member can have their own account, often
 without admin rights. The card shows the recent calls where they already look.
 With one tap and a confirmation, they can mark a call as Spam or add it to the
-Whitelist, without access to the dongle settings. The calls are also available
+Whitelist, without access to the PhoneBlock settings. The calls are also available
 in Home Assistant for automations, for example notifications.
 
 The idea came from PhoneBlock issue [#844][issue-844].
@@ -45,7 +47,8 @@ the part that is easy to mix up:
 - **PhoneBlock** blocks the spam calls. It runs on a [dongle][dongle], a small
   device on your network, or as the [PhoneBlock Home Assistant app][ha-app], a
   program that Home Assistant runs for you (apps were formerly called add-ons).
-  You need one of the two.
+  It also runs in a Docker container or as a program on Linux. You need one of
+  them.
 - **This integration** connects Home Assistant to PhoneBlock and creates the
   sensors. It comes from this repository.
 - **The card** shows the recent calls on a dashboard, with Spam and Whitelist
@@ -80,7 +83,8 @@ Home Assistant reach it the same way as ratings in its web UI.
 
 - Home Assistant 2025.1.4 or newer.
 - The [PhoneBlock Home Assistant app][ha-app] (2.0.2.2 or newer), or a
-  [PhoneBlock dongle][dongle] on the network with access protection turned off.
+  PhoneBlock on the network (a [dongle][dongle], Docker or Linux) with access
+  protection turned off.
 - A PhoneBlock account linked in the PhoneBlock web UI, for the Spam and
   Whitelist actions.
 
@@ -114,10 +118,10 @@ This button starts the setup, which connects the integration to your
 PhoneBlock. Without the button: Go to Settings > Devices & services >
 Add integration and select `PhoneBlock`.
 
-Choose `Home Assistant app` to find the app automatically, or choose
-`Device on the network` and enter the `Host or IP address, optionally with port`
-of your dongle. Afterwards, a PhoneBlock device with its sensors appears under
-Settings > Devices & services.
+Choose `Home Assistant app` to find the app automatically. For a dongle, a
+Docker container or Linux, choose `Device on the network` and enter the
+`Host or IP address, optionally with port` of its web UI. Afterwards, a
+PhoneBlock device with its sensors appears under Settings > Devices & services.
 
 ### 4. Add the card to a dashboard
 
@@ -150,10 +154,10 @@ test_mode: false
 
 The default title is localized, for example `PhoneBlock: Letzte Anrufe` in German.
 
-Each row shows the caller name when available or the dongle's verdict, with
+Each row shows the caller name when available or PhoneBlock's verdict, with
 the time and number below. A status symbol in front marks contacts (check),
 spam verdicts (cross) and unknown callers (question mark); other rows have
-none. Numbers use international formatting when possible, using the dongle's
+none. Numbers use international formatting when possible, using PhoneBlock's
 dial prefix or the Home Assistant country as a fallback.
 
 When rating actions are available, spam rows can show `Whitelist`, and unknown,
@@ -170,7 +174,7 @@ with two-digit date and time components. Today and yesterday use localized label
 The `phoneblock.report_spam` and `phoneblock.mark_not_spam` services accept a
 required `number` and an optional `config_entry_id`. Specify the entry ID when
 more than one PhoneBlock entry is active. The card's buttons send the number as
-the dongle reported it; a service call sends the number it is given.
+PhoneBlock reported it; a service call sends the number it is given.
 
 Example script with a number field:
 
@@ -226,11 +230,11 @@ the call and can be used in automations:
 
 | Attribute | Meaning |
 | --- | --- |
-| `seq` | Sequence number of the call on the app or dongle. |
-| `number` | Raw number from the app or dongle, for the Spam and Whitelist actions. |
+| `seq` | Sequence number of the call in PhoneBlock. |
+| `number` | Raw number from PhoneBlock, for the Spam and Whitelist actions. |
 | `display_number` | Number in international format where possible. |
 | `display` | Caller display text from the router, for example a contact name. |
-| `assessment` | Verdict of the app or dongle, for example `spam_list`. |
+| `assessment` | Verdict of PhoneBlock, for example `spam_list`. |
 | `blocked` | `true` if the call was blocked as spam. |
 
 The sensor updates within 60 seconds of a call. Its attributes are kept in the
@@ -239,8 +243,8 @@ Home Assistant history.
 ### Call counters
 
 The integration has two sets of counters. All-time counters come from the call
-list and count each call once. They survive app, dongle and Home Assistant
-restarts. At first use, they start with the calls the app or dongle still lists:
+list and count each call once. They survive PhoneBlock and Home Assistant
+restarts. At first use, they start with the calls PhoneBlock still lists:
 Up to 200, or 50 on ESP32 dongles with 4 MB flash. Older calls are no longer
 listed and are not included. From then on, every listed call is counted. Calls
 are missed if they are not listed (for example contacts, when the web UI is set
@@ -248,7 +252,7 @@ not to list known callers), are cleared from the list before Home Assistant
 fetches it, or are pushed out of the list while Home Assistant is offline.
 
 Session counters are the same four counters shown in the PhoneBlock web UI.
-They count since the app or dongle last restarted or since "reset all counters"
+They count since PhoneBlock last restarted or since "reset all counters"
 in the web UI, so they differ from the all-time numbers. In both sets, as in
 the web UI, legitimate includes unknown callers but not blocked calls or errors.
 
@@ -275,12 +279,12 @@ addresses and URLs are removed.
 Home Assistant raises a warning if SIP registration or the PhoneBlock account
 has a problem in successful status polls for at least two minutes. The warning
 clears on recovery and names the affected entry.
-Rating actions need an account linked in the dongle web UI.
+Rating actions need an account linked in the PhoneBlock web UI.
 
 ## Troubleshooting
 
-- `Turn off access protection in the dongle web UI.` The dongle's sign-in
-  protection is on; turn it off in the dongle web UI.
+- `Turn off access protection in the dongle web UI.` The sign-in
+  protection of PhoneBlock is on; turn it off in its web UI.
 - `Update the PhoneBlock app to 2.0.2.2 or newer.` Update the app.
 - `The PhoneBlock app was not found.` Check that it is installed and available
   through the Supervisor.
@@ -291,8 +295,8 @@ Rating actions need an account linked in the dongle web UI.
 
 ## Security
 
-The integration calls the local dongle or app API, not phoneblock.net. With
-access protection turned off, the dongle accepts local API requests from
+The integration calls the local PhoneBlock API, not phoneblock.net. With
+access protection turned off, PhoneBlock accepts local API requests from
 clients that can reach it, including rating requests. Restrict network access
 to trusted devices and Home Assistant access to trusted users.
 
