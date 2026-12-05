@@ -1,5 +1,6 @@
 """PhoneBlock integration setup and services."""
 
+import hashlib
 from pathlib import Path
 
 import voluptuous as vol
@@ -17,11 +18,12 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import PhoneBlockClient, PhoneBlockError
-from .const import CONF_KIND, CONF_SLUG, DOMAIN, KIND_APP, VERSION
+from .const import CONF_KIND, CONF_SLUG, DOMAIN, KIND_APP
 from .coordinator import PhoneBlockCoordinator
 from .supervisor import app_url
 
 PLATFORMS = [Platform.SENSOR]
+CARD_PATH = Path(__file__).parent / "frontend" / "phoneblock-calls-card.js"
 ERROR_CODES = {
     "access_protection",
     "app_too_old",
@@ -42,12 +44,17 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         [
             StaticPathConfig(
                 "/phoneblock/phoneblock-calls-card.js",
-                str(Path(__file__).parent / "frontend" / "phoneblock-calls-card.js"),
+                str(CARD_PATH),
                 True,
             )
         ]
     )
-    frontend.add_extra_js_url(hass, f"/phoneblock/phoneblock-calls-card.js?v={VERSION}")
+    card_hash = await hass.async_add_executor_job(
+        lambda: hashlib.sha256(CARD_PATH.read_bytes()).hexdigest()
+    )
+    frontend.add_extra_js_url(
+        hass, f"/phoneblock/phoneblock-calls-card.js?v={card_hash}"
+    )
 
     async def handle_action(call: ServiceCall) -> None:
         """Rate a number on one configured dongle."""
@@ -122,7 +129,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         raise
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_update_options))
     return True
+
+
+async def _async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload the entry when its options change."""
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

@@ -11,6 +11,13 @@ class PhoneBlockCallsCard extends HTMLElement {
         (!Number.isInteger(config.max_rows) || config.max_rows < 1)) {
       throw new Error("max_rows must be a positive integer");
     }
+    if (config.visible_rows !== undefined &&
+        (!Number.isInteger(config.visible_rows) || config.visible_rows < 1)) {
+      throw new Error("visible_rows must be a positive integer");
+    }
+    if (config.show_title !== undefined && typeof config.show_title !== "boolean") {
+      throw new Error("show_title must be a boolean");
+    }
     if (config.test_mode !== undefined && typeof config.test_mode !== "boolean") {
       throw new Error("test_mode must be a boolean");
     }
@@ -76,6 +83,8 @@ class PhoneBlockCallsCard extends HTMLElement {
       .title { padding: 16px; font-size: 1.3em; font-weight: 500; }
       .row { padding: 12px 16px; border-top: 1px solid var(--divider-color);
         display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      .rows-scroll { overflow-y: auto; }
+      .rows-scroll .row { box-sizing: border-box; min-height: 112px; }
       .caller { flex: 1 1 150px; overflow-wrap: anywhere; }
       .name { font-weight: 600; }
       .number, .time { color: var(--secondary-text-color); font-size: .85em; }
@@ -95,10 +104,12 @@ class PhoneBlockCallsCard extends HTMLElement {
       .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
     `;
     card.append(style);
-    const heading = document.createElement("div");
-    heading.className = "title";
-    heading.textContent = this.config.title || text.title;
-    card.append(heading);
+    if (this.config.show_title !== false) {
+      const heading = document.createElement("div");
+      heading.className = "title";
+      heading.textContent = this.config.title || text.title;
+      card.append(heading);
+    }
     const state = this._hass.states[this.config.entity];
     const calls = state && state.attributes.calls;
     if (!state || !Array.isArray(calls) || state.state === "unavailable") {
@@ -112,6 +123,13 @@ class PhoneBlockCallsCard extends HTMLElement {
       message.textContent = text.empty;
       card.append(message);
     } else {
+      const rowsContainer = this.config.visible_rows === undefined
+        ? card : document.createElement("div");
+      if (rowsContainer !== card) {
+        rowsContainer.className = "rows-scroll";
+        rowsContainer.style.height = `${this.config.visible_rows * 112}px`;
+        card.append(rowsContainer);
+      }
       for (const call of calls.slice(0, this.config.max_rows)) {
         const row = document.createElement("div");
         row.className = "row";
@@ -153,7 +171,9 @@ class PhoneBlockCallsCard extends HTMLElement {
             if (this._pending.has(call.number) || this._dialog) return;
             const prompt = report ? text.report : text.whitelist;
             const testMode = this.config.test_mode === true;
-            const confirmed = await this.confirm(`${prompt}: ${call.number}?`, text);
+            const confirmed = await this.confirm(
+              `${prompt}: ${call.number}?`, text, button, call.number
+            );
             if (!confirmed) {
               if (testMode || this.config.test_mode) this.notify(text.testCancel);
               return;
@@ -180,7 +200,7 @@ class PhoneBlockCallsCard extends HTMLElement {
           });
           row.append(button);
         }
-        card.append(row);
+        rowsContainer.append(row);
       }
     }
     this.append(card);
@@ -205,12 +225,12 @@ class PhoneBlockCallsCard extends HTMLElement {
 
   formatTime(call, text) {
     const now = Date.now();
-    const seconds = Number.isFinite(call.epoch_s) && call.epoch_s > 0
-      ? call.epoch_s
-      : Number.isFinite(call.age_s) && call.age_s >= 0
-        ? now / 1000 - call.age_s : null;
-    if (seconds === null) return text.unknownTime;
-    const date = new Date(seconds * 1000);
+    const age = Number.isFinite(call.age_s) && call.age_s >= 0
+      ? call.age_s
+      : Number.isFinite(call.epoch_s) && call.epoch_s > 0
+        ? now / 1000 - call.epoch_s : null;
+    if (age === null) return text.unknownTime;
+    const date = new Date(now - Math.max(0, age) * 1000);
     if (!Number.isFinite(date.getTime())) return text.unknownTime;
     const locale = this._hass.locale?.language || this._hass.language || undefined;
     const time = date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
@@ -225,15 +245,22 @@ class PhoneBlockCallsCard extends HTMLElement {
     return `${date.toLocaleDateString(locale, { day: "numeric", month: "numeric" })} ${time}`;
   }
 
-  confirm(message, text) {
+  confirm(message, text, trigger, number) {
     return new Promise((resolve) => {
       const haDialog = Boolean(customElements.get("ha-dialog"));
       const dialog = document.createElement(haDialog ? "ha-dialog" : "dialog");
-      const previousFocus = document.activeElement;
+      const previousFocus = this.getRootNode().activeElement;
+      const buttonIndex = (this._buttons.get(number) || []).indexOf(trigger);
       this._dialog = dialog;
       dialog.setAttribute("role", "dialog");
       dialog.setAttribute("aria-modal", "true");
       dialog.setAttribute("aria-label", message);
+      const legacyDialog = haDialog && !("accessibleLabel" in dialog);
+      if (legacyDialog) dialog.heading = message;
+      else if (haDialog) {
+        dialog.accessibleLabel = message;
+        dialog.withoutHeader = true;
+      }
       const body = document.createElement("div");
       body.className = "dialog-body";
       const description = document.createElement("div");
@@ -246,7 +273,8 @@ class PhoneBlockCallsCard extends HTMLElement {
       const ok = document.createElement("button");
       ok.textContent = "OK";
       actions.append(cancel, ok);
-      body.append(description, actions);
+      if (!legacyDialog) body.append(description);
+      body.append(actions);
       dialog.append(body);
       const finish = (result) => {
         if (this._dialog !== dialog) return;
@@ -256,7 +284,9 @@ class PhoneBlockCallsCard extends HTMLElement {
           this._renderAfterDialog = false;
           this.render();
         }
-        if (previousFocus?.isConnected) previousFocus.focus();
+        const button = (this._buttons.get(number) || [])[buttonIndex];
+        if (button?.isConnected) button.focus();
+        else if (previousFocus?.isConnected) previousFocus.focus();
         resolve(result);
       };
       cancel.addEventListener("click", () => finish(false));
@@ -269,6 +299,9 @@ class PhoneBlockCallsCard extends HTMLElement {
         } else if (event.key === "Enter") {
           event.preventDefault();
           event.stopPropagation();
+          const target = event.composedPath?.()[0] || event.target;
+          if (target === cancel) finish(false);
+          else if (target === ok) finish(true);
         }
       }, true);
       dialog.addEventListener("cancel", (event) => {

@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import PhoneBlockClient, PhoneBlockError
-from .const import DOMAIN, MAX_CALLS
+from .const import CONF_CALL_LIMIT, DEFAULT_CALL_LIMIT, DOMAIN
 
 CALL_FIELDS = (
     "epoch_s",
@@ -43,6 +43,7 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             update_interval=timedelta(seconds=30),
         )
         self.client = client
+        self._call_limit = entry.options.get(CONF_CALL_LIMIT, DEFAULT_CALL_LIMIT)
         self._status: dict[str, bool] | None = None
         self._status_time = 0.0
         self._status_generation = 0
@@ -57,7 +58,7 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch the list and only retain data needed by the card."""
         try:
-            calls = await self.client.calls()
+            calls = await self.client.calls(self._call_limit)
             rows = calls.get("calls")
             total = calls.get("total")
             if not isinstance(rows, list) or not isinstance(total, int) or total < 0:
@@ -86,7 +87,7 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "total": total,
                     "calls": [
                         {key: row.get(key) for key in CALL_FIELDS}
-                        for row in rows[:MAX_CALLS]
+                        for row in rows[: self._call_limit]
                     ],
                     **self._status,
                 }

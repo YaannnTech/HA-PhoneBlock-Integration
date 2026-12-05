@@ -6,6 +6,8 @@ class Element {
     this.children = [];
     this.listeners = {};
     this.attributes = {};
+    this.style = {};
+    this.isConnected = true;
   }
   append(...elements) {
     for (const element of elements) {
@@ -28,17 +30,26 @@ class Element {
   emit(name, event = {}) {
     for (const callback of this.listeners[name] || []) callback(event);
   }
-  focus() { document.activeElement = this; }
+  getRootNode() { return this.parent ? this.parent.getRootNode() : document; }
+  focus() { this.getRootNode().activeElement = this; }
   showModal() { this.modal = true; }
 }
 global.HTMLElement = Element;
-global.document = { createElement: (tag) => new Element(tag), activeElement: null };
+global.document = {
+  createElement: (tag) => {
+    const element = new Element(tag);
+    if (tag === "ha-dialog" && modernDialog) element.accessibleLabel = undefined;
+    return element;
+  },
+  activeElement: null,
+};
 global.window = {};
 global.CustomEvent = class {
   constructor(type, options) { this.type = type; Object.assign(this, options); }
 };
 let Card;
 let haDialogDefined = false;
+let modernDialog = false;
 global.customElements = {
   define: (_name, value) => { Card = value; },
   get: (name) => name === "ha-dialog" && haDialogDefined,
@@ -67,9 +78,9 @@ function setup(calls, language = "en", config = {}, callService = async () => {}
   };
   return card;
 }
-function key(dialog, keyName) {
+function key(dialog, keyName, target = dialog.getRootNode().activeElement) {
   const event = {
-    key: keyName,
+    key: keyName, target,
     preventDefault() { this.prevented = true; },
     stopPropagation() { this.stopped = true; },
   };
@@ -150,18 +161,24 @@ async function main() {
     { epoch_s: 0, age_s: 0 },
     { epoch_s: 0, age_s: -1 }, { age_s: null }, { age_s: "125" },
     { age_s: Infinity }, { epoch_s: Infinity },
+    { epoch_s: now / 1000 + 300, age_s: -1 },
+    { epoch_s: yesterday.getTime() / 1000, age_s: -1 },
   ];
   for (const lang of ["de", "en"]) {
     const times = setup(calls, lang);
     const fmt = (date) => date.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
     const date = earlier.toLocaleDateString(lang, { day: "numeric", month: "numeric" });
+    const aged = new Date(now - 500000000);
+    const agedDate = aged.toLocaleDateString(lang, { day: "numeric", month: "numeric" });
     assert.deepEqual(rows(times).map((row) => row.children[0].children[2].textContent), [
-      `${lang === "de" ? "heute" : "today"} ${fmt(new Date(now))}`,
+      `${agedDate} ${fmt(aged)}`,
       `${lang === "de" ? "gestern" : "yesterday"} ${fmt(yesterday)}`,
       `${date} ${fmt(earlier)}`,
       `${lang === "de" ? "gestern" : "yesterday"} ${fmt(yesterday)}`,
       `${lang === "de" ? "heute" : "today"} ${fmt(new Date(now))}`,
       "unknown", "unknown", "unknown", "unknown", "unknown",
+      `${lang === "de" ? "heute" : "today"} ${fmt(new Date(now))}`,
+      `${lang === "de" ? "gestern" : "yesterday"} ${fmt(yesterday)}`,
     ].map((value) => lang === "de" && value === "unknown" ? "unbekannt" : value));
   }
   Date.now = realNow;
@@ -190,10 +207,10 @@ async function main() {
   assert.equal(card._dialog.attributes["aria-modal"], "true");
   assert.equal(document.activeElement, dialogButtons(card)[0]);
   assert.equal(dialogButtons(card)[0].textContent, "Cancel");
-  dialogButtons(card)[1].focus();
-  assert.equal(key(card._dialog, "Enter").prevented, true);
+  assert.equal(key(card._dialog, "Enter", card._dialog).prevented, true);
   assert.equal(actions.length, 0);
-  dialogButtons(card)[1].emit("click");
+  dialogButtons(card)[1].focus();
+  key(card._dialog, "Enter");
   await Promise.resolve();
   await Promise.resolve();
   assert.deepEqual(actions[0], ["phoneblock", "report_spam", {
@@ -212,6 +229,7 @@ async function main() {
 
   for (const language of ["en", "de"]) {
     haDialogDefined = language === "de";
+    modernDialog = haDialogDefined;
     const test = setup(callsForActions, language, { test_mode: true },
       async (...args) => { actions.push(args); });
     actionButtons(test)[1].emit("click");
@@ -219,11 +237,19 @@ async function main() {
     assert.equal(dialog.tag, haDialogDefined ? "ha-dialog" : "dialog");
     if (haDialogDefined) {
       assert.equal(dialog.open, true);
+      assert.match(dialog.accessibleLabel, /whitelist/i);
+      assert.equal(dialog.withoutHeader, true);
       dialog.emit("opened");
+    } else {
+      assert.match(dialog.attributes["aria-label"], /whitelist/i);
     }
     assert.equal(document.activeElement, dialogButtons(test)[0]);
     key(dialog, "Enter");
     assert.equal(actions.length, 2);
+    await Promise.resolve();
+    assert.equal(test._dialog, null);
+    assert.equal(test.event.detail.message, language === "de" ? "Abgebrochen" : "Cancelled");
+    actionButtons(test)[1].emit("click");
     dialogButtons(test)[1].emit("click");
     await Promise.resolve();
     assert.equal(actions.length, 2);
@@ -243,12 +269,44 @@ async function main() {
     await Promise.resolve();
     assert.equal(test.event.detail.message, language === "de" ? "Abgebrochen" : "Cancelled");
   }
+  haDialogDefined = true;
+  modernDialog = false;
+  const legacy = setup(callsForActions);
+  actionButtons(legacy)[0].emit("click");
+  assert.match(legacy._dialog.heading, /Report this number as spam/);
+  assert.equal(legacy._dialog.children[0].children.length, 1);
+  legacy._dialog.emit("opened");
+  key(legacy._dialog, "Escape");
   haDialogDefined = false;
   card._hass.states["sensor.calls"].attributes.token_set = false;
   card.render();
   assert.equal(actionButtons(card).length, 0);
   assert.throws(() => card.setConfig({ entity: "sensor.calls", test_mode: "true" }));
   assert.throws(() => card.setConfig({ entity: "sensor.calls", max_rows: 0 }));
+  for (const value of [0, -1, 1.5, "2"]) {
+    assert.throws(() => card.setConfig({ entity: "sensor.calls", visible_rows: value }));
+  }
+  assert.throws(() => card.setConfig({ entity: "sensor.calls", show_title: "false" }));
+  const many = Array.from({ length: 15 }, (_, i) => ({
+    number: String(100 + i), assessment: "unknown",
+  }));
+  const layout = setup(many, "en", { max_rows: 12, visible_rows: 3, show_title: false });
+  const scroll = find(layout, (item) => item.className === "rows-scroll")[0];
+  assert.equal(scroll.style.height, "336px");
+  assert.equal(rows(layout).length, 12);
+  assert.equal(find(layout, (item) => item.className === "title").length, 0);
+  assert.match(layout.children[0].children[0].textContent, /overflow-y: auto/);
+  actionButtons(layout)[0].emit("click");
+  assert.equal(layout._dialog.parent, layout);
+  key(layout._dialog, "Escape");
+  const noScroll = setup(many, "en", { max_rows: 10, title: "Custom" });
+  assert.equal(find(noScroll, (item) => item.className === "rows-scroll").length, 0);
+  assert.equal(find(noScroll, (item) => item.className === "title")[0].textContent, "Custom");
+  assert.equal(rows(noScroll).length, 10);
+  const defaults = new Card();
+  defaults.setConfig({ entity: "sensor.calls" });
+  defaults.hass = noScroll._hass;
+  assert.equal(rows(defaults).length, 10);
   const localeCard = setup([{ epoch_s: 1735732800 }], "en");
   const original = localeCard.children[0];
   localeCard.hass = { ...localeCard._hass, locale: { language: "de-DE" } };
@@ -274,5 +332,19 @@ async function main() {
   await Promise.resolve();
   await Promise.resolve();
   assert.equal(actionButtons(pending)[0].disabled, false);
+
+  const shadowRoot = { activeElement: null };
+  const focusCard = setup([{ number: "+49123", assessment: "unknown" }]);
+  focusCard.getRootNode = () => shadowRoot;
+  const trigger = actionButtons(focusCard)[0];
+  trigger.focus();
+  trigger.emit("click");
+  key(focusCard._dialog, "Escape", focusCard._dialog);
+  assert.equal(shadowRoot.activeElement, trigger);
+  trigger.emit("click");
+  focusCard.hass = { ...focusCard._hass, language: "de" };
+  key(focusCard._dialog, "Escape", focusCard._dialog);
+  assert.notEqual(actionButtons(focusCard)[0], trigger);
+  assert.equal(shadowRoot.activeElement, actionButtons(focusCard)[0]);
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

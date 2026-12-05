@@ -29,6 +29,12 @@
       "unknown": "PhoneBlock hat einen unerwarteten Fehler gemeldet."
     }
   },
+  "options": {
+    "step": {
+      "init": {"data": {"call_limit": "Anzahl Anrufe"}}
+    },
+    "error": {"invalid_call_limit": "Eine ganze Zahl zwischen 5 und 100 eingeben."}
+  },
   "selector": {
     "kind": {"options": {"app": "Home Assistant App", "device": "Ger\u00e4t im Netzwerk"}}
   },

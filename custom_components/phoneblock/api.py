@@ -63,9 +63,9 @@ class PhoneBlockClient:
         """Fetch status for connectivity and action availability."""
         return await self.request("GET", "/api/status")
 
-    async def calls(self) -> dict[str, Any]:
+    async def calls(self, limit: int) -> dict[str, Any]:
         """Fetch the newest calls and the total count."""
-        return await self.request("GET", "/api/calls?limit=20")
+        return await self.request("GET", f"/api/calls?limit={limit}")
 
     async def rate(self, number: str, *, spam: bool) -> None:
         """Submit a spam rating or a personal whitelist entry."""

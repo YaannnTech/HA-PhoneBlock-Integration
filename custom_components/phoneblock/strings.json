@@ -29,6 +29,12 @@
       "unknown": "PhoneBlock returned an unexpected error."
     }
   },
+  "options": {
+    "step": {
+      "init": {"data": {"call_limit": "Number of calls"}}
+    },
+    "error": {"invalid_call_limit": "Enter a whole number between 5 and 100."}
+  },
   "selector": {
     "kind": {"options": {"app": "Home Assistant app", "device": "Device on the network"}}
   },

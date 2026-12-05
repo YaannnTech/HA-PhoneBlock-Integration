@@ -1,6 +1,7 @@
 """Tests for PhoneBlock flows, polling, and services."""
 
 import asyncio
+import hashlib
 import subprocess
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -267,6 +268,69 @@ async def test_calls_sensor(hass, entry, aioclient_mock):
     assert "calls" in CallsSensor(coordinator, entry)._unrecorded_attributes
 
 
+async def test_options_change_reloads_and_limits_calls(hass, entry, aioclient_mock):
+    """Apply the selected limit to requests and sensor attributes after reload."""
+    aioclient_mock.get(f"{BASE}/api/status", json=STATUS)
+    aioclient_mock.get(f"{BASE}/api/calls?limit=20", json={"total": 0, "calls": []})
+    aioclient_mock.get(
+        f"{BASE}/api/calls?limit=5",
+        json={"total": 8, "calls": [{"number": str(i)} for i in range(8)]},
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["data_schema"]({}) == {"call_limit": 20}
+    assert result["data_schema"]({"call_limit": 100}) == {"call_limit": 100}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"call_limit": 5.5}
+    )
+    assert result["errors"]["base"] == "invalid_call_limit"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"call_limit": 5}
+    )
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert entry.options["call_limit"] == 5
+    state = hass.states.get("sensor.phoneblock_calls")
+    assert state.state == "8"
+    assert len(state.attributes["calls"]) == 5
+    assert any(
+        str(call[1]) == f"{BASE}/api/calls?limit=5"
+        for call in aioclient_mock.mock_calls
+    )
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["data_schema"]({}) == {"call_limit": 5}
+
+
+@pytest.mark.parametrize("limit", [4, 101])
+async def test_options_bounds(hass, entry, api_mock, limit):
+    """Reject values outside the supported call range."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    with pytest.raises(vol.Invalid):
+        result["data_schema"]({"call_limit": limit})
+
+
+async def test_card_url_tracks_file_content(hass, tmp_path):
+    """Use a content hash that changes when the card changes."""
+    from custom_components.phoneblock import async_setup
+
+    card = tmp_path / "card.js"
+    with (
+        patch("custom_components.phoneblock.CARD_PATH", card),
+        patch.object(
+            hass, "http", SimpleNamespace(async_register_static_paths=AsyncMock())
+        ),
+        patch("homeassistant.components.frontend.add_extra_js_url") as add_url,
+    ):
+        for content in (b"first card", b"second card"):
+            card.write_bytes(content)
+            assert await async_setup(hass, {})
+            assert add_url.call_args.args[1] == (
+                "/phoneblock/phoneblock-calls-card.js?v="
+                + hashlib.sha256(content).hexdigest()
+            )
+
+
 @pytest.mark.parametrize(
     "service,path", [("report_spam", "/api/rate"), ("mark_not_spam", "/api/whitelist")]
 )
@@ -415,7 +479,8 @@ async def test_concurrent_status_fetches_are_ordered(hass, entry):
     client = SimpleNamespace(calls=AsyncMock(), status=AsyncMock())
     coordinator = PhoneBlockCoordinator(hass, entry, client)
 
-    async def calls():
+    async def calls(limit):
+        assert limit == 20
         if client.calls.await_count == 2:
             second_calls.set()
         return {"total": 0, "calls": []}

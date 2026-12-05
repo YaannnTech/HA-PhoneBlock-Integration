@@ -20,6 +20,11 @@ mark a blocked number as not spam.
 3. Select the Home Assistant app or enter the dongle host and optional port.
    The integration obtains the app port from the Supervisor on each setup.
 
+After setup, select Settings > Devices & services > PhoneBlock > Configure
+to set **Number of calls** from 5 to 100 (default: 20). Changing it reloads
+the integration entry. The sensor fetches and exposes at most that many
+recent calls.
+
 ## Recent calls card
 
 Add a manual dashboard card and replace the example entity ID:
@@ -28,17 +33,24 @@ Add a manual dashboard card and replace the example entity ID:
 type: custom:phoneblock-calls-card
 entity: sensor.phoneblock_calls
 max_rows: 10
+visible_rows: 5
+show_title: true
 title: PhoneBlock
 test_mode: false
 ```
 
-`entity` is required. `max_rows` is a positive integer (default: 10);
-`title` overrides the heading. Set `test_mode: true` to try the confirmation
-dialog without sending a rating. Confirming or cancelling shows a test-mode
+`entity` is required. `max_rows` is a positive integer limiting rendered
+calls (default: 10), up to the number exposed by the sensor. `visible_rows`
+is an optional positive integer that fixes the height of the rows area and
+lets it scroll. Omit it to display rows without a scroll area. `show_title`
+defaults to `true`; set it to `false` to hide the heading. `title` overrides
+the heading text. Set `test_mode: true` to try the confirmation dialog
+without sending a rating. Confirming or cancelling shows a test-mode
 notification. Rating buttons still require a linked PhoneBlock account.
 
-The sensor exposes the total number of listed calls and up to 20 recent
-calls. Call details are excluded from the Home Assistant recorder.
+The sensor exposes the total number of listed calls and up to the configured
+number of recent calls. Call details are excluded from the Home Assistant
+recorder.
 
 ## Actions
 
