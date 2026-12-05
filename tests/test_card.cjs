@@ -133,6 +133,10 @@ async function main() {
       "Legitimate", "Test", "Error", "Unknown", "Unknown",
     ],
   };
+  for (const [language, empty] of [["de", "Noch keine Anrufe"], ["en", "No calls yet"]]) {
+    const messages = find(setup([], language), (item) => item.className === "message");
+    assert.deepEqual(messages.map((item) => item.textContent), [empty]);
+  }
   for (const language of ["de", "en"]) {
     const card = setup(verdictCalls, language);
     assert.deepEqual(rows(card).map((row) => primary(row).textContent), expected[language]);
