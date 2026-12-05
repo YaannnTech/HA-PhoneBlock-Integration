@@ -1,0 +1,65 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PhoneBlock",
+        "data": {"kind": "Verbindungstyp"},
+        "data_description": {"kind": "Die App oder ein Netzwerkgeraet auswaehlen."}
+      },
+      "device": {
+        "title": "Geraet im Netzwerk",
+        "data": {"host": "Host oder IP-Adresse, optional mit Port"}
+      }
+    },
+    "error": {
+      "cannot_connect": "PhoneBlock ist nicht erreichbar.",
+      "access_protection": "Den Zugangsschutz in der Dongle-Weboberflaeche ausschalten.",
+      "invalid_response": "PhoneBlock hat eine ungueltige Antwort gesendet.",
+      "unknown": "PhoneBlock hat einen unerwarteten Fehler gemeldet."
+    },
+    "abort": {
+      "already_configured": "Dieser PhoneBlock ist bereits eingerichtet.",
+      "cannot_connect": "PhoneBlock oder der Supervisor ist nicht erreichbar.",
+      "access_protection": "Den Zugangsschutz in der Dongle-Weboberflaeche ausschalten.",
+      "app_not_found": "Die PhoneBlock-App wurde nicht gefunden.",
+      "multiple_apps": "Mehr als eine PhoneBlock-App wurde gefunden.",
+      "invalid_response": "PhoneBlock hat eine ungueltige Antwort gesendet.",
+      "unknown": "PhoneBlock hat einen unerwarteten Fehler gemeldet."
+    }
+  },
+  "selector": {
+    "kind": {"options": {"app": "Home Assistant App", "device": "Geraet im Netzwerk"}}
+  },
+  "entity": {"sensor": {"calls": {"name": "Anrufe"}}},
+  "exceptions": {
+    "access_protection": {"message": "Den Zugangsschutz in der Dongle-Weboberflaeche ausschalten."},
+    "cannot_connect": {"message": "PhoneBlock ist nicht erreichbar."},
+    "invalid_response": {"message": "PhoneBlock hat eine ungueltige Antwort gesendet."},
+    "invalid_number": {"message": "Diese Nummer kann nicht bewertet werden."},
+    "invalid_rating": {"message": "Die Bewertung ist ungueltig."},
+    "is_contact": {"message": "Ein Telefonbuchkontakt kann nicht als Spam gemeldet werden."},
+    "no_token": {"message": "Der Dongle hat keinen PhoneBlock-Kontotoken."},
+    "rate_failed": {"message": "PhoneBlock hat die Bewertung nicht angenommen."},
+    "unknown": {"message": "PhoneBlock hat einen unerwarteten Fehler gemeldet."},
+    "entry_required": {"message": "Eine Konfiguration angeben, wenn nicht genau ein PhoneBlock aktiv ist."},
+    "entry_not_found": {"message": "Die ausgewaehlte PhoneBlock-Konfiguration ist nicht aktiv."}
+  },
+  "services": {
+    "report_spam": {
+      "name": "Spam melden",
+      "description": "Eine Nummer als Spam melden.",
+      "fields": {
+        "config_entry_id": {"name": "Konfigurations-ID"},
+        "number": {"name": "Nummer"}
+      }
+    },
+    "mark_not_spam": {
+      "name": "Kein Spam",
+      "description": "Eine Nummer zur persoenlichen Freigabeliste hinzufuegen.",
+      "fields": {
+        "config_entry_id": {"name": "Konfigurations-ID"},
+        "number": {"name": "Nummer"}
+      }
+    }
+  }
+}

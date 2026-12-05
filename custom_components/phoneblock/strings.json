@@ -1,0 +1,65 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PhoneBlock",
+        "data": {"kind": "Connection type"},
+        "data_description": {"kind": "Select the app or a network device."}
+      },
+      "device": {
+        "title": "Device on the network",
+        "data": {"host": "Host or IP address, optionally with port"}
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect to PhoneBlock.",
+      "access_protection": "Turn off access protection in the dongle web UI.",
+      "invalid_response": "PhoneBlock returned an invalid response.",
+      "unknown": "PhoneBlock returned an unexpected error."
+    },
+    "abort": {
+      "already_configured": "This PhoneBlock is already configured.",
+      "cannot_connect": "Cannot connect to PhoneBlock or the Supervisor.",
+      "access_protection": "Turn off access protection in the dongle web UI.",
+      "app_not_found": "The PhoneBlock app was not found.",
+      "multiple_apps": "More than one PhoneBlock app was found.",
+      "invalid_response": "PhoneBlock returned an invalid response.",
+      "unknown": "PhoneBlock returned an unexpected error."
+    }
+  },
+  "selector": {
+    "kind": {"options": {"app": "Home Assistant app", "device": "Device on the network"}}
+  },
+  "entity": {"sensor": {"calls": {"name": "Calls"}}},
+  "exceptions": {
+    "access_protection": {"message": "Turn off access protection in the dongle web UI."},
+    "cannot_connect": {"message": "Cannot connect to PhoneBlock."},
+    "invalid_response": {"message": "PhoneBlock returned an invalid response."},
+    "invalid_number": {"message": "This number cannot be rated."},
+    "invalid_rating": {"message": "The rating is invalid."},
+    "is_contact": {"message": "A phonebook contact cannot be reported as spam."},
+    "no_token": {"message": "The dongle has no PhoneBlock account token."},
+    "rate_failed": {"message": "PhoneBlock did not accept the rating."},
+    "unknown": {"message": "PhoneBlock returned an unexpected error."},
+    "entry_required": {"message": "Specify a config entry when there is not exactly one active PhoneBlock."},
+    "entry_not_found": {"message": "The selected PhoneBlock entry is not active."}
+  },
+  "services": {
+    "report_spam": {
+      "name": "Report spam",
+      "description": "Report a number as spam.",
+      "fields": {
+        "config_entry_id": {"name": "Config entry ID"},
+        "number": {"name": "Number"}
+      }
+    },
+    "mark_not_spam": {
+      "name": "Mark not spam",
+      "description": "Add a number to the personal whitelist.",
+      "fields": {
+        "config_entry_id": {"name": "Config entry ID"},
+        "number": {"name": "Number"}
+      }
+    }
+  }
+}

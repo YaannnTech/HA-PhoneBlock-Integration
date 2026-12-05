@@ -1,0 +1,55 @@
+# PhoneBlock for Home Assistant
+
+This custom integration displays recent calls from a PhoneBlock dongle or
+the PhoneBlock Home Assistant app. The bundled card can report spam and
+mark a blocked number as not spam.
+
+## Requirements
+
+- Home Assistant 2025.1.4 or newer.
+- The PhoneBlock Home Assistant app 2.0.2.2 or newer, or a network dongle
+  with access protection disabled in its web UI.
+- A PhoneBlock account linked on the dongle for rating actions.
+
+## Installation and setup
+
+1. Add `YaannnTech/HA-PhoneBlock-Integration` as an integration custom
+   repository in HACS, then install PhoneBlock and restart Home Assistant.
+2. Add the PhoneBlock integration in Settings, Devices & Services.
+3. Select the Home Assistant app or enter the dongle host and optional port.
+   The integration obtains the app port from the Supervisor on each setup.
+
+Add a manual dashboard card and replace the example entity ID:
+
+```yaml
+type: custom:phoneblock-calls-card
+entity: sensor.phoneblock_calls
+max_rows: 10
+title: PhoneBlock
+```
+
+The sensor exposes the total number of listed calls and up to 20 recent
+calls. Call details are excluded from the Home Assistant recorder.
+
+## Actions
+
+The `phoneblock.report_spam` and `phoneblock.mark_not_spam` services accept
+`number` and an optional `config_entry_id`. The entry ID is required if
+there is not exactly one active entry. Marking a number as not spam adds it
+to the personal whitelist; it does not delete a previous spam rating.
+The card confirms each action before sending it.
+
+## Security
+
+The integration only contacts the local dongle or app API. A network
+dongle with access protection disabled accepts local API requests from
+clients that can reach it, including rating requests. Restrict access to
+trusted networks and Home Assistant users. For the app, software on the
+Home Assistant host can call the four documented local API endpoints
+without Ingress authentication. Call details are visible to Home Assistant
+users who can read the sensor.
+
+## Roadmap
+
+- Status sensors and events.
+- Diagnostics and additional device information.
