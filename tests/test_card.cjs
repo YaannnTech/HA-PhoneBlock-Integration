@@ -64,8 +64,11 @@ function find(element, predicate) {
 }
 function rows(card) { return find(card, (item) => item.className === "row"); }
 function primary(row) { return row.children[0].children[0]; }
-function details(row) { return row.children[0].children[1].textContent; }
-function time(row) { return details(row).split(" \u00b7 ")[1]; }
+function details(row) {
+  const [when, number] = row.children[0].children[1].children;
+  return `${when.textContent}|${number.textContent}`;
+}
+function time(row) { return details(row).split("|")[0]; }
 function actionButtons(card) {
   return rows(card).flatMap((row) => row.children.filter((item) => item.tag === "button"));
 }
@@ -152,11 +155,11 @@ async function main() {
       display: "+4930123450044" },
     { number: "123", location: "Berlin" },
   ]);
-  assert.deepEqual(rows(callers).map((row) => row.children[0].children.slice(0, 2)
-    .map((item) => item.textContent)), [
-    ["SPAM (blacklist, number)", "+49 30 123450066 \u00b7 unknown"],
-    ["Petra Beispiel", "02244123456 \u00b7 unknown"],
-    ["unknown", "+49 30 123450044 \u00b7 unknown"], ["unknown", "123 \u00b7 unknown"],
+  assert.deepEqual(rows(callers).map((row) => [
+    row.children[0].children[0].textContent, details(row)]), [
+    ["SPAM (blacklist, number)", "unknown|+49 30 123450066"],
+    ["Petra Beispiel", "unknown|02244123456"],
+    ["unknown", "unknown|+49 30 123450044"], ["unknown", "unknown|123"],
   ]);
   assert.equal(primary(rows(callers)[1]).className, "name");
   assert.equal(find(rows(callers)[1], (item) => item.className?.includes("badge")).length, 0);

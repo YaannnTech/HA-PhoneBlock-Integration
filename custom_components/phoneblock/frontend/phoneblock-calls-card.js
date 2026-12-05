@@ -106,6 +106,7 @@ class PhoneBlockCallsCard extends HTMLElement {
       .name.secondary, .details { color: var(--secondary-text-color); }
       .details { font-size: .85em; overflow: hidden; text-overflow: ellipsis;
         white-space: nowrap; }
+      .details .number { margin-left: 1em; }
       button { flex: none; min-height: 44px; padding: 8px 14px; cursor: pointer;
         color: var(--primary-color); background: var(--card-background-color);
         border: 1px solid var(--divider-color); border-radius: 8px; font: inherit; }
@@ -163,8 +164,13 @@ class PhoneBlockCallsCard extends HTMLElement {
         name.textContent = contactName || this.verdict(call, text);
         const details = document.createElement("div");
         details.className = "details";
-        details.textContent = `${displayNumber} \u00b7 ` +
-          this.formatTime(call, text, this._sampleTimes.get(state));
+        const when = document.createElement("span");
+        when.className = "time";
+        when.textContent = this.formatTime(call, text, this._sampleTimes.get(state));
+        const number = document.createElement("span");
+        number.className = "number";
+        number.textContent = displayNumber;
+        details.append(when, number);
         caller.append(name, details);
         row.append(caller);
         const open = ["unknown", "suspect", "error"].includes(call.assessment);
