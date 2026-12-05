@@ -202,7 +202,8 @@ attributes to Home Assistant users who can read the sensor.
 
 This repository is licensed under the MIT License. See [LICENSE](LICENSE).
 PhoneBlock firmware is GPL-3.0, and no firmware code is included in this
-repository.
+repository. The icon in `custom_components/phoneblock/brand` is the PhoneBlock
+app icon from the [PhoneBlock repository](https://github.com/haumacher/phoneblock).
 
 [ha-app]: https://yaannntech.github.io/HA-Apps/phoneblock_dongle/
 [dongle]: https://phoneblock.net/phoneblock/dongle
