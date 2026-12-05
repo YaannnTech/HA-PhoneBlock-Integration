@@ -24,7 +24,8 @@ This integration and its card work with all of them.
 - Shows recent calls in a Home Assistant sensor and the bundled dashboard card.
 - Offers Spam and Whitelist actions in the card and as Home Assistant services.
 - Works with the PhoneBlock Home Assistant app or a dongle on the network.
-- Connects to the local API only and does not contact phoneblock.net.
+- Connects to the local dongle API only and does not contact phoneblock.net
+  directly.
 
 ## Requirements
 
