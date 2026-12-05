@@ -43,13 +43,16 @@ async function main() {
         { number: "+49126", assessment: "legitimate" },
         { number: "+49127", assessment: "unknown", display: "+49 127" },
         { number: "+49128", assessment: "unknown", display: "SPAM: Sales" },
+        { number: "+49129", assessment: "spam_list" },
+        { number: "+49130", assessment: "blacklist" },
+        { number: "+49131", assessment: "name_pattern", display: "Alice" },
       ],
     } } },
     callService: async (...args) => { actions.push(args); },
   };
   let visible = buttons(card);
   assert.deepEqual(visible.map((button) => button.textContent),
-    ["Spam", "Not spam", "Spam", "Spam"]);
+    ["Spam", "Not spam", "Spam", "Spam", "Not spam", "Not spam", "Not spam"]);
   await visible[0].listeners.click();
   assert.deepEqual(actions[0], ["phoneblock", "report_spam", {
     number: "+49123", config_entry_id: "entry",
@@ -63,9 +66,45 @@ async function main() {
   card._hass.states["sensor.calls"].attributes.phonebook_available = true;
   card.render();
   visible = buttons(card);
-  assert.deepEqual(visible.map((button) => button.textContent), ["Spam", "Spam", "Spam"]);
+  assert.deepEqual(visible.map((button) => button.textContent),
+    ["Spam", "Not spam", "Spam", "Spam", "Not spam", "Not spam", "Not spam"]);
   card._hass.states["sensor.calls"].attributes.token_set = false;
   card.render();
   assert.equal(buttons(card).length, 0);
+
+  const pendingCard = new Card();
+  pendingCard.setConfig({ entity: "sensor.calls" });
+  const state = { state: "1", attributes: {
+    token_set: true, config_entry_id: "entry",
+    calls: [{ number: "+49123", assessment: "unknown" }],
+  } };
+  let resolve;
+  let requests = 0;
+  const hass = {
+    language: "en", states: { "sensor.calls": state },
+    callService: () => { requests++; return new Promise((done) => { resolve = done; }); },
+  };
+  window.confirm = () => true;
+  pendingCard.hass = hass;
+  const firstRender = pendingCard.children[0];
+  const request = buttons(pendingCard)[0].listeners.click();
+  pendingCard.hass = { ...hass, states: { ...hass.states, other: {} } };
+  assert.equal(pendingCard.children[0], firstRender);
+  pendingCard.hass = { ...hass, states: { "sensor.calls": { ...state } } };
+  assert.notEqual(pendingCard.children[0], firstRender);
+  const secondRequest = buttons(pendingCard)[0].listeners.click();
+  assert.equal(requests, 1);
+  assert.equal(buttons(pendingCard)[0].disabled, true);
+  await secondRequest;
+  pendingCard.setConfig({ entity: "sensor.calls", title: "Calls" });
+  assert.equal(buttons(pendingCard)[0].disabled, true);
+  resolve();
+  await request;
+  assert.equal(buttons(pendingCard)[0].disabled, false);
+
+  const german = new Card();
+  german.setConfig({ entity: "sensor.calls" });
+  german.hass = { language: "de", states: {}, callService: hass.callService };
+  assert.equal(german.children[0].children[2].textContent, "Nicht verf\u00fcgbar");
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

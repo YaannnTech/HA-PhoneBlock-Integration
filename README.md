@@ -36,8 +36,9 @@ calls. Call details are excluded from the Home Assistant recorder.
 The `phoneblock.report_spam` and `phoneblock.mark_not_spam` services accept
 `number` and an optional `config_entry_id`. The entry ID is required if
 there is not exactly one active entry. Marking a number as not spam adds it
-to the personal whitelist; it does not delete a previous spam rating.
-The card confirms each action before sending it.
+to the personal whitelist and replaces a previous personal spam rating.
+The card asks for confirmation with the browser's confirm dialog. This is
+untested in the Home Assistant Companion app and kiosk browsers in 0.1.0.
 
 ## Security
 

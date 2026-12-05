@@ -24,7 +24,9 @@ from .supervisor import app_url
 PLATFORMS = [Platform.SENSOR]
 ERROR_CODES = {
     "access_protection",
+    "app_too_old",
     "cannot_connect",
+    "device_forbidden",
     "invalid_response",
     "invalid_number",
     "invalid_rating",
@@ -75,6 +77,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 else HomeAssistantError
             )
             raise error(translation_domain=DOMAIN, translation_key=key) from err
+        coordinator.invalidate_status()
         await coordinator.async_request_refresh()
 
     schema = vol.Schema(
@@ -99,9 +102,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except PhoneBlockError as err:
         raise ConfigEntryNotReady(f"PhoneBlock: {err.code}") from err
     coordinator = PhoneBlockCoordinator(
-        hass, PhoneBlockClient(async_get_clientsession(hass), url)
+        hass,
+        PhoneBlockClient(
+            async_get_clientsession(hass), url, is_app=entry.data[CONF_KIND] == KIND_APP
+        ),
     )
-    await coordinator.async_config_entry_first_refresh()
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except ConfigEntryNotReady as err:
+        cause = err.__cause__
+        if isinstance(cause, HomeAssistantError) and cause.translation_key in {
+            "app_too_old",
+            "device_forbidden",
+        }:
+            raise ConfigEntryNotReady(
+                translation_domain=DOMAIN, translation_key=cause.translation_key
+            ) from err
+        raise
     hass.data[DOMAIN][entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True

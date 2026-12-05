@@ -1,6 +1,7 @@
 """Coordinate polling of the local PhoneBlock API."""
 
 import logging
+import time
 from datetime import timedelta
 from typing import Any
 
@@ -23,33 +24,56 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             hass, logger=_LOGGER, name=DOMAIN, update_interval=timedelta(seconds=30)
         )
         self.client = client
+        self._status: dict[str, bool] | None = None
+        self._status_time = 0.0
+        self._status_generation = 0
+        self._fetched_generation = -1
+
+    def invalidate_status(self) -> None:
+        """Request fresh action availability after a successful action."""
+        self._status_generation += 1
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch the list and only retain data needed by the card."""
         try:
             calls = await self.client.calls()
-            status = await self.client.status()
             rows = calls.get("calls")
             total = calls.get("total")
             if not isinstance(rows, list) or not isinstance(total, int) or total < 0:
                 raise PhoneBlockError("invalid_response")
             if any(not isinstance(row, dict) for row in rows):
                 raise PhoneBlockError("invalid_response")
+            if (
+                self._status is None
+                or time.monotonic() - self._status_time >= 600
+                or self._fetched_generation != self._status_generation
+            ):
+                generation = self._status_generation
+                status = await self.client.status()
+                self._status = {
+                    "token_set": bool(status.get("phoneblock", {}).get("token_set")),
+                    "phonebook_available": bool(
+                        status.get("phonebook", {}).get("available")
+                    ),
+                }
+                self._status_time = time.monotonic()
+                self._fetched_generation = generation
             return {
                 "total": total,
                 "calls": [
                     {key: row.get(key) for key in CALL_FIELDS}
                     for row in rows[:MAX_CALLS]
                 ],
-                "token_set": bool(status.get("phoneblock", {}).get("token_set")),
-                "phonebook_available": bool(
-                    status.get("phonebook", {}).get("available")
-                ),
+                **self._status,
             }
         except PhoneBlockError as err:
             if err.code == "access_protection":
                 raise UpdateFailed(
                     "Turn off access protection in the dongle web UI"
+                ) from err
+            if err.code in {"app_too_old", "device_forbidden"}:
+                raise UpdateFailed(
+                    translation_domain=DOMAIN, translation_key=err.code
                 ) from err
             raise UpdateFailed(f"PhoneBlock: {err}") from err
         except AttributeError as err:

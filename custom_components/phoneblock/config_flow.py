@@ -64,7 +64,9 @@ class PhoneBlockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             await self.async_set_unique_id(slug)
             self._abort_if_unique_id_configured()
             url = await app_url(self.hass, slug)
-            await PhoneBlockClient(async_get_clientsession(self.hass), url).status()
+            await PhoneBlockClient(
+                async_get_clientsession(self.hass), url, is_app=True
+            ).status()
         except PhoneBlockError as err:
             reason = (
                 err.code
@@ -72,6 +74,7 @@ class PhoneBlockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 in {
                     "access_protection",
                     "app_not_found",
+                    "app_too_old",
                     "cannot_connect",
                     "invalid_response",
                     "multiple_apps",
@@ -92,13 +95,18 @@ class PhoneBlockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self._abort_if_unique_id_configured()
             try:
                 await PhoneBlockClient(
-                    async_get_clientsession(self.hass), f"http://{host}"
+                    async_get_clientsession(self.hass), f"http://{host}", is_app=False
                 ).status()
             except PhoneBlockError as err:
                 errors["base"] = (
                     err.code
                     if err.code
-                    in {"access_protection", "cannot_connect", "invalid_response"}
+                    in {
+                        "access_protection",
+                        "cannot_connect",
+                        "device_forbidden",
+                        "invalid_response",
+                    }
                     else "unknown"
                 )
             else:

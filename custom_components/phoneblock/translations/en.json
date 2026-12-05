@@ -14,6 +14,7 @@
     "error": {
       "cannot_connect": "Cannot connect to PhoneBlock.",
       "access_protection": "Turn off access protection in the dongle web UI.",
+      "device_forbidden": "The dongle refused the network client.",
       "invalid_response": "PhoneBlock returned an invalid response.",
       "unknown": "PhoneBlock returned an unexpected error."
     },
@@ -22,6 +23,7 @@
       "cannot_connect": "Cannot connect to PhoneBlock or the Supervisor.",
       "access_protection": "Turn off access protection in the dongle web UI.",
       "app_not_found": "The PhoneBlock app was not found.",
+      "app_too_old": "Update the PhoneBlock app to 2.0.2.2 or newer.",
       "multiple_apps": "More than one PhoneBlock app was found.",
       "invalid_response": "PhoneBlock returned an invalid response.",
       "unknown": "PhoneBlock returned an unexpected error."
@@ -33,7 +35,9 @@
   "entity": {"sensor": {"calls": {"name": "Calls"}}},
   "exceptions": {
     "access_protection": {"message": "Turn off access protection in the dongle web UI."},
+    "app_too_old": {"message": "Update the PhoneBlock app to 2.0.2.2 or newer."},
     "cannot_connect": {"message": "Cannot connect to PhoneBlock."},
+    "device_forbidden": {"message": "The dongle refused the network client."},
     "invalid_response": {"message": "PhoneBlock returned an invalid response."},
     "invalid_number": {"message": "This number cannot be rated."},
     "invalid_rating": {"message": "The rating is invalid."},

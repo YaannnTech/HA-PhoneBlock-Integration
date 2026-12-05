@@ -1,4 +1,10 @@
 class PhoneBlockCallsCard extends HTMLElement {
+  constructor() {
+    super();
+    this._pending = new Set();
+    this._buttons = new Map();
+  }
+
   setConfig(config) {
     if (!config.entity) throw new Error("An entity is required");
     if (config.max_rows !== undefined &&
@@ -18,14 +24,19 @@ class PhoneBlockCallsCard extends HTMLElement {
   }
 
   set hass(hass) {
+    const previous = this._hass && this.config &&
+      this._hass.states[this.config.entity];
     this._hass = hass;
-    if (this.config) this.render();
+    if (this.config && (!this._rendered || previous !== hass.states[this.config.entity])) {
+      this.render();
+    }
   }
 
   render() {
+    this._rendered = true;
     const de = this._hass.language.startsWith("de");
     const text = de ? {
-      title: "Anrufe", empty: "Keine Anrufe", unavailable: "Nicht verfuegbar",
+      title: "Anrufe", empty: "Keine Anrufe", unavailable: "Nicht verf\u00fcgbar",
       spam: "Spam", notSpam: "Kein Spam", success: "Bewertung gesendet",
       report: "Als Spam melden", whitelist: "Als kein Spam markieren",
       unknownTime: "Zeit unbekannt", ago: "vor",
@@ -46,6 +57,7 @@ class PhoneBlockCallsCard extends HTMLElement {
       },
     };
     this.replaceChildren();
+    this._buttons.clear();
     const card = document.createElement("ha-card");
     const style = document.createElement("style");
     style.textContent = `
@@ -104,22 +116,25 @@ class PhoneBlockCallsCard extends HTMLElement {
         const open = ["unknown", "suspect", "error"].includes(call.assessment);
         const spam = ["spam", "spam_list", "blacklist", "name_pattern"]
           .includes(call.assessment);
-        const contactAction = state.attributes.phonebook_available && !call.display &&
-          (open || (spam && call.assessment !== "name_pattern"));
         const display = call.display || "";
         const numberDisplay = /\d/.test(display) && /^[+0-9 /().\t-]+$/.test(display);
         const spamMarker = /^[ \t]*spam(?:$|[: \t\-_.])/i.test(display);
         const contactName = display && !numberDisplay && !spamMarker;
         const report = open && !contactName;
-        const whitelist = spam && !contactAction;
+        const whitelist = spam;
         if (/^\+?[0-9]{3,31}$/.test(call.number || "") &&
             state.attributes.token_set && (report || whitelist)) {
           const button = document.createElement("button");
           button.textContent = report ? text.spam : text.notSpam;
+          button.disabled = this._pending.has(call.number);
+          if (!this._buttons.has(call.number)) this._buttons.set(call.number, []);
+          this._buttons.get(call.number).push(button);
           button.addEventListener("click", async () => {
+            if (this._pending.has(call.number)) return;
             const prompt = report ? text.report : text.whitelist;
             if (!window.confirm(`${prompt}: ${call.number}?`)) return;
-            button.disabled = true;
+            this._pending.add(call.number);
+            for (const item of this._buttons.get(call.number) || []) item.disabled = true;
             try {
               await this._hass.callService("phoneblock",
                 report ? "report_spam" : "mark_not_spam", {
@@ -130,7 +145,8 @@ class PhoneBlockCallsCard extends HTMLElement {
             } catch (error) {
               this.notify(error.message || String(error));
             } finally {
-              button.disabled = false;
+              this._pending.delete(call.number);
+              for (const item of this._buttons.get(call.number) || []) item.disabled = false;
             }
           });
           row.append(button);

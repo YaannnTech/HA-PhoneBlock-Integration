@@ -18,10 +18,13 @@ class PhoneBlockError(Exception):
 class PhoneBlockClient:
     """Access the local API without following redirects."""
 
-    def __init__(self, session: aiohttp.ClientSession, base_url: str) -> None:
+    def __init__(
+        self, session: aiohttp.ClientSession, base_url: str, *, is_app: bool
+    ) -> None:
         """Initialize the client."""
         self._session = session
         self._base_url = base_url
+        self._is_app = is_app
 
     async def request(
         self, method: str, path: str, data: dict[str, str] | None = None
@@ -37,6 +40,10 @@ class PhoneBlockClient:
                 ) as response:
                     if response.status == 401:
                         raise PhoneBlockError("access_protection")
+                    if response.status == 403:
+                        raise PhoneBlockError(
+                            "app_too_old" if self._is_app else "device_forbidden"
+                        )
                     try:
                         payload = await response.json(content_type=None)
                     except (ValueError, aiohttp.ContentTypeError):
