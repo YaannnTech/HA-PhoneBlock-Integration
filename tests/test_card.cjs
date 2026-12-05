@@ -63,6 +63,9 @@ function find(element, predicate) {
   ];
 }
 function rows(card) { return find(card, (item) => item.className === "row"); }
+function primary(row) { return row.children[0].children[0]; }
+function details(row) { return row.children[0].children[1].textContent; }
+function time(row) { return details(row).split(" \u00b7 ")[1]; }
 function actionButtons(card) {
   return rows(card).flatMap((row) => row.children.filter((item) => item.tag === "button"));
 }
@@ -126,9 +129,15 @@ async function main() {
   };
   for (const language of ["de", "en"]) {
     const card = setup(verdictCalls, language);
-    assert.deepEqual(rows(card).map((row) => row.children[1].textContent), expected[language]);
-    assert.match(rows(card)[0].children[1].className, /spam/);
-    assert.match(rows(card)[9].children[1].className, /legitimate/);
+    assert.deepEqual(rows(card).map((row) => primary(row).textContent), expected[language]);
+    for (const index of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
+      assert.equal(primary(rows(card)[index]).className, "name spam");
+    }
+    assert.equal(primary(rows(card)[9]).className, "name legitimate");
+    for (const index of [10, 11, 12, 13]) {
+      assert.equal(primary(rows(card)[index]).className, "name secondary");
+    }
+    assert.equal(find(card, (item) => item.className?.includes("badge")).length, 0);
     assert.match(card.children[0].children[0].textContent, /var\(--error-color\)/);
     assert.match(card.children[0].children[0].textContent, /var\(--success-color\)/);
   }
@@ -137,7 +146,7 @@ async function main() {
     { number: "030123450066", display_number: "+49 30 123450066",
       label: "(DE) 030123450066", location: "Berlin",
       assessment: "blacklist" },
-    { number: "02244123456", label: "(DE) 02244123456",
+    { number: "02244123456", label: "(DE) 02244123456", assessment: "spam_list",
       display: "Petra Beispiel", location: "Bonn" },
     { number: "+4930123450044", display_number: "+49 30 123450044",
       display: "+4930123450044" },
@@ -145,9 +154,14 @@ async function main() {
   ]);
   assert.deepEqual(rows(callers).map((row) => row.children[0].children.slice(0, 2)
     .map((item) => item.textContent)), [
-    ["+49 30 123450066", ""], ["Petra Beispiel", "02244123456"],
-    ["+49 30 123450044", ""], ["123", ""],
+    ["SPAM (blacklist, number)", "+49 30 123450066 \u00b7 unknown"],
+    ["Petra Beispiel", "02244123456 \u00b7 unknown"],
+    ["unknown", "+49 30 123450044 \u00b7 unknown"], ["unknown", "123 \u00b7 unknown"],
   ]);
+  assert.equal(primary(rows(callers)[1]).className, "name");
+  assert.equal(find(rows(callers)[1], (item) => item.className?.includes("badge")).length, 0);
+  assert.match(callers.children[0].children[0].textContent, /text-overflow: ellipsis/);
+  assert.match(callers.children[0].children[0].textContent, /button \{ flex: none; min-height: 44px/);
 
   const realNow = Date.now;
   const now = new Date(2025, 2, 31, 12, 30).getTime();
@@ -173,13 +187,13 @@ async function main() {
       hour: "numeric", minute: "2-digit", hourCycle: lang === "de" ? "h23" : "h12",
     });
     const date = earlier.toLocaleDateString(lang, {
-      day: "numeric", month: "numeric", year: "numeric",
+      day: "numeric", month: "numeric",
     });
     const aged = new Date(now - 500000000);
     const agedDate = aged.toLocaleDateString(lang, {
-      day: "numeric", month: "numeric", year: "numeric",
+      day: "numeric", month: "numeric",
     });
-    assert.deepEqual(rows(times).map((row) => row.children[0].children[2].textContent), [
+    assert.deepEqual(rows(times).map(time), [
       `${agedDate} ${fmt(aged)}`,
       `${lang === "de" ? "gestern" : "yesterday"} ${fmt(yesterday)}`,
       `${date} ${fmt(earlier)}`,
@@ -194,15 +208,15 @@ async function main() {
   const matrixDate = new Date("2025-03-28T13:05:00Z");
   Date.now = () => Date.parse("2025-03-31T12:00:00Z");
   const defaultDate = new Intl.DateTimeFormat(undefined, {
-    year: "numeric", month: "numeric", day: "numeric", timeZone: "UTC",
+    month: "numeric", day: "numeric", timeZone: "UTC",
   }).format(matrixDate);
   const system12 = new Date("January 1, 2023 22:00:00").toLocaleString().includes("10");
   for (const language of ["de", "en"]) {
     const dateExpected = language === "de"
-      ? { language: "28.3.2025", system: defaultDate, DMY: "28.3.2025",
-        MDY: "3.28.2025", YMD: "2025.3.28" }
-      : { language: "3/28/2025", system: defaultDate, DMY: "28/3/2025",
-        MDY: "3/28/2025", YMD: "2025/3/28" };
+      ? { language: "28.3.", system: defaultDate, DMY: "28.3.",
+        MDY: "3.28.", YMD: "3.28." }
+      : { language: "3/28", system: defaultDate, DMY: "28/3",
+        MDY: "3/28", YMD: "3/28" };
     const timeExpected = {
       language: language === "de" ? "13:05" : "1:05 PM",
       system: system12 ? "1:05 PM" : "13:05",
@@ -216,7 +230,7 @@ async function main() {
           language, date_format: dateFormat, time_format: timeFormat, time_zone: "server",
         } };
         assert.notEqual(card.children[0], previous);
-        assert.equal(rows(card)[0].children[0].children[2].textContent,
+        assert.equal(time(rows(card)[0]),
           `${dateExpected[dateFormat]} ${timeExpected[timeFormat]}`);
       }
     }
@@ -225,31 +239,57 @@ async function main() {
   bulgarian.hass = { ...bulgarian._hass, config: { time_zone: "UTC" }, locale: {
     language: "bg", date_format: "YMD", time_format: "24", time_zone: "server",
   } };
-  assert.equal(rows(bulgarian)[0].children[0].children[2].textContent,
-    "2025.03.28 13:05");
+  assert.equal(time(rows(bulgarian)[0]), "03.28 13:05");
   bulgarian.hass = { ...bulgarian._hass, locale: {
     ...bulgarian._hass.locale, date_format: "DMY",
   } };
-  assert.equal(rows(bulgarian)[0].children[0].children[2].textContent,
-    "28.03.2025\u202f\u0433. 13:05");
+  assert.equal(time(rows(bulgarian)[0]), "28.03 13:05");
+  const previousYear = setup([{ epoch_s: Date.parse("2024-12-28T13:05:00Z") / 1000 }], "de");
+  previousYear.hass = { ...previousYear._hass, config: { time_zone: "UTC" }, locale: {
+    language: "de", date_format: "YMD", time_format: "24", time_zone: "server",
+  } };
+  assert.equal(time(rows(previousYear)[0]), "2024.12.28 13:05");
+  previousYear.hass = { ...previousYear._hass,
+    locale: { ...previousYear._hass.locale, date_format: "language" } };
+  assert.equal(time(rows(previousYear)[0]), "28.12.2024 13:05");
+  const agedCall = { age_s: 120, epoch_s: 1 };
+  const anchored = setup([agedCall], "en");
+  anchored.hass = { ...anchored._hass, config: { time_zone: "UTC" },
+    locale: { time_zone: "server" } };
+  assert.equal(time(rows(anchored)[0]), "today 11:58 AM");
+  Date.now = () => Date.parse("2025-03-31T12:05:00Z");
+  anchored.hass = { ...anchored._hass,
+    locale: { time_format: "24", time_zone: "server" } };
+  assert.equal(time(rows(anchored)[0]), "today 11:58");
+  anchored.hass = { ...anchored._hass, states: { "sensor.calls": {
+    ...anchored._hass.states["sensor.calls"], last_updated: "2025-03-31T12:04:00Z",
+  } } };
+  assert.equal(time(rows(anchored)[0]), "today 12:02");
   Date.now = () => Date.parse("2025-03-31T00:30:00Z");
   const zoned = setup([{ epoch_s: Date.parse("2025-03-30T23:30:00Z") / 1000 }]);
   zoned.hass = { ...zoned._hass, config: { time_zone: "America/Los_Angeles" },
     locale: { language: "en", time_format: "24", time_zone: "server" } };
-  assert.equal(rows(zoned)[0].children[0].children[2].textContent, "today 16:30");
+  assert.equal(time(rows(zoned)[0]), "today 16:30");
   const beforeZoneChange = zoned.children[0];
   zoned.hass = { ...zoned._hass, config: { time_zone: "Europe/Berlin" } };
   assert.notEqual(zoned.children[0], beforeZoneChange);
-  assert.equal(rows(zoned)[0].children[0].children[2].textContent, "today 01:30");
+  assert.equal(time(rows(zoned)[0]), "today 01:30");
   zoned.hass = { ...zoned._hass, config: { time_zone: "UTC" } };
-  assert.equal(rows(zoned)[0].children[0].children[2].textContent, "yesterday 23:30");
+  assert.equal(time(rows(zoned)[0]), "yesterday 23:30");
   zoned.hass = { ...zoned._hass, locale: { ...zoned._hass.locale, time_zone: "local" } };
   const localTime = new Intl.DateTimeFormat("en", {
     hour: "numeric", minute: "2-digit", hourCycle: "h23",
   }).format(new Date("2025-03-30T23:30:00Z"));
   const localDay = new Date("2025-03-30T23:30:00Z").toDateString() ===
     new Date("2025-03-31T00:30:00Z").toDateString() ? "today" : "yesterday";
-  assert.equal(rows(zoned)[0].children[0].children[2].textContent, `${localDay} ${localTime}`);
+  assert.equal(time(rows(zoned)[0]), `${localDay} ${localTime}`);
+  Date.now = () => Date.parse("2025-01-01T00:30:00Z");
+  const yearZone = setup([{ epoch_s: Date.parse("2024-12-29T12:00:00Z") / 1000 }]);
+  yearZone.hass = { ...yearZone._hass, config: { time_zone: "America/Los_Angeles" },
+    locale: { language: "en", time_format: "24", time_zone: "server" } };
+  assert.equal(time(rows(yearZone)[0]), "12/29 04:00");
+  yearZone.hass = { ...yearZone._hass, config: { time_zone: "UTC" } };
+  assert.equal(time(rows(yearZone)[0]), "12/29/2024 12:00");
   Date.now = realNow;
 
   const actions = [];
@@ -364,10 +404,30 @@ async function main() {
   }));
   const layout = setup(many, "en", { max_rows: 12, visible_rows: 3, show_title: false });
   const scroll = find(layout, (item) => item.className === "rows-scroll")[0];
-  assert.equal(scroll.style.height, "336px");
+  assert.equal(scroll.style.height, "240px");
   assert.equal(rows(layout).length, 12);
   assert.equal(find(layout, (item) => item.className === "title").length, 0);
   assert.match(layout.children[0].children[0].textContent, /overflow-y: auto/);
+  let observer;
+  global.ResizeObserver = class {
+    constructor(callback) { this.callback = callback; this.observed = []; observer = this; }
+    observe(element) { this.observed.push(element); }
+    disconnect() { this.disconnected = true; }
+  };
+  const measured = setup(many, "en", { visible_rows: 3 });
+  const measuredScroll = find(measured, (item) => item.className === "rows-scroll")[0];
+  assert.equal(observer.observed.length, 3);
+  observer.observed.forEach((row, index) => {
+    row.getBoundingClientRect = () => ({ height: [60, 75.5, 90][index] });
+  });
+  observer.callback();
+  assert.equal(measuredScroll.style.height, "225.5px");
+  const oldObserver = observer;
+  measured.render();
+  assert.equal(oldObserver.disconnected, true);
+  measured.disconnectedCallback();
+  assert.equal(observer.disconnected, true);
+  delete global.ResizeObserver;
   actionButtons(layout)[0].emit("click");
   assert.equal(layout._dialog.parent, layout);
   key(layout._dialog, "Escape");
@@ -418,5 +478,30 @@ async function main() {
   key(focusCard._dialog, "Escape", focusCard._dialog);
   assert.notEqual(actionButtons(focusCard)[0], trigger);
   assert.equal(shadowRoot.activeElement, actionButtons(focusCard)[0]);
+  actionButtons(focusCard)[0].emit("click");
+  focusCard.hass = { ...focusCard._hass, states: { "sensor.calls": {
+    ...focusCard._hass.states["sensor.calls"], attributes: {
+      ...focusCard._hass.states["sensor.calls"].attributes,
+      calls: [{ number: "+49123", assessment: "spam" }],
+    },
+  } } };
+  key(focusCard._dialog, "Escape", focusCard._dialog);
+  assert.equal(shadowRoot.activeElement, focusCard);
+  assert.equal(focusCard.attributes.tabindex, "-1");
+  const mixed = setup([
+    { number: "+49123", assessment: "unknown" },
+    { number: "+49123", assessment: "spam" },
+  ]);
+  mixed.getRootNode = () => shadowRoot;
+  actionButtons(mixed)[1].emit("click");
+  mixed.hass = { ...mixed._hass, states: { "sensor.calls": {
+    ...mixed._hass.states["sensor.calls"], attributes: {
+      ...mixed._hass.states["sensor.calls"].attributes,
+      calls: [{ number: "+49123", assessment: "spam" },
+        { number: "+49123", assessment: "unknown" }],
+    },
+  } } };
+  key(mixed._dialog, "Escape", mixed._dialog);
+  assert.equal(shadowRoot.activeElement, actionButtons(mixed)[0]);
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

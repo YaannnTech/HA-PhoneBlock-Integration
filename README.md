@@ -41,22 +41,25 @@ test_mode: false
 
 `entity` is required. `max_rows` is a positive integer limiting rendered
 calls (default: 10), up to the number exposed by the sensor. `visible_rows`
-is an optional positive integer that fixes the height of the rows area and
-lets it scroll. Omit it to display rows without a scroll area. `show_title`
-defaults to `true`; set it to `false` to hide the heading. `title` overrides
-the heading text. Set `test_mode: true` to try the confirmation dialog
-without sending a rating. Confirming or cancelling shows a test-mode
-notification. Rating buttons still require a linked PhoneBlock account.
+is an optional positive integer that sizes the scrolling area to the first
+rows' rendered heights. Omit it to display rows without a scroll area.
+`show_title` defaults to `true`; set it to `false` to hide the heading.
+`title` overrides the heading text. Set `test_mode: true` to try the
+confirmation dialog without sending a rating. Confirming or cancelling
+shows a test-mode notification. Rating buttons still require a linked
+PhoneBlock account.
 
 The sensor exposes the total number of listed calls and up to the configured
 number of recent calls. Call details are excluded from the Home Assistant
 recorder.
 Where possible, numbers are shown in international format using the dongle's
 country prefix or the Home Assistant country as a fallback, and actions use
-the number as the dongle reported it. The card shows the contact name when
-available, or the formatted number otherwise. Dates and times follow the
-user's Home Assistant profile format and time zone settings; recent calls
-use today or yesterday instead of a date.
+the number as the dongle reported it. Each row shows the contact name when
+available, or a colored verdict otherwise, followed by the formatted number
+and time on a second line. The action button appears where available; there
+are no verdict badges. Dates and times follow the user's Home Assistant
+profile format and time zone settings. Recent calls use today or yesterday;
+other dates omit the year when it is the current year.
 
 ## Actions
 

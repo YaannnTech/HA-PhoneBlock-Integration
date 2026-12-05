@@ -3,6 +3,15 @@ class PhoneBlockCallsCard extends HTMLElement {
     super();
     this._pending = new Set();
     this._buttons = new Map();
+    this._sampleTimes = new WeakMap();
+  }
+
+  disconnectedCallback() {
+    this._rowObserver?.disconnect();
+  }
+
+  connectedCallback() {
+    if (this._rendered) this.render();
   }
 
   setConfig(config) {
@@ -55,6 +64,8 @@ class PhoneBlockCallsCard extends HTMLElement {
       return;
     }
     this._rendered = true;
+    this._rowObserver?.disconnect();
+    this._rowObserver = null;
     const de = this._hass.language.startsWith("de");
     const text = de ? {
       title: "Letzte Anrufe", empty: "noch keine Anrufe", unavailable: "Nicht verf\u00fcgbar",
@@ -85,18 +96,17 @@ class PhoneBlockCallsCard extends HTMLElement {
     style.textContent = `
       .title { padding: 16px; font-size: 1.3em; font-weight: 500; }
       .row { padding: 12px 16px; border-top: 1px solid var(--divider-color);
-        display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        display: flex; align-items: center; gap: 8px; }
       .rows-scroll { overflow-y: auto; }
-      .rows-scroll .row { box-sizing: border-box; min-height: 112px; }
-      .caller { flex: 1 1 150px; overflow-wrap: anywhere; }
-      .name { font-weight: 600; }
-      .number, .time { color: var(--secondary-text-color); font-size: .85em; }
-      .badge { background: var(--secondary-background-color); border-radius: 12px;
-        padding: 4px 8px; font-size: .8em; }
-      .badge.spam { color: var(--error-color); }
-      .badge.legitimate { color: var(--success-color); }
-      .badge.suspect, .badge.error { color: var(--warning-color); }
-      button { min-height: 44px; padding: 8px 14px; cursor: pointer;
+      .caller { flex: 1 1 auto; min-width: 0; }
+      .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis;
+        white-space: nowrap; }
+      .name.spam { color: var(--error-color); }
+      .name.legitimate { color: var(--success-color); }
+      .name.secondary, .details { color: var(--secondary-text-color); }
+      .details { font-size: .85em; overflow: hidden; text-overflow: ellipsis;
+        white-space: nowrap; }
+      button { flex: none; min-height: 44px; padding: 8px 14px; cursor: pointer;
         color: var(--primary-color); background: var(--card-background-color);
         border: 1px solid var(--divider-color); border-radius: 8px; font: inherit; }
       .message { padding: 16px; color: var(--secondary-text-color); }
@@ -130,8 +140,11 @@ class PhoneBlockCallsCard extends HTMLElement {
         ? card : document.createElement("div");
       if (rowsContainer !== card) {
         rowsContainer.className = "rows-scroll";
-        rowsContainer.style.height = `${this.config.visible_rows * 112}px`;
         card.append(rowsContainer);
+      }
+      if (!this._sampleTimes.has(state)) {
+        const updated = Date.parse(state.last_updated);
+        this._sampleTimes.set(state, Number.isFinite(updated) ? updated : Date.now());
       }
       for (const call of calls.slice(0, this.config.max_rows)) {
         const row = document.createElement("div");
@@ -142,22 +155,18 @@ class PhoneBlockCallsCard extends HTMLElement {
         const numberDisplay = /\d/.test(display) && /^[+0-9 /().\t-]+$/.test(display);
         const displayNumber = call.display_number || call.number || "-";
         const name = document.createElement("div");
-        name.className = "name";
         const contactName = numberDisplay ? "" : display;
-        name.textContent = contactName || displayNumber;
-        const number = document.createElement("div");
-        number.className = "number";
-        number.textContent = contactName ? displayNumber : "";
-        const time = document.createElement("div");
-        time.className = "time";
-        time.textContent = this.formatTime(call, text);
-        caller.append(name, number, time);
-        const badge = document.createElement("span");
-        const verdictColor = ["spam", "spam_list", "blacklist", "name_pattern"]
-          .includes(call.assessment) ? "spam" : call.assessment;
-        badge.className = `badge ${verdictColor || ""}`;
-        badge.textContent = this.verdict(call, text);
-        row.append(caller, badge);
+        const verdictColor = ["spam", "spam_list", "blacklist", "name_pattern", "suspect"]
+          .includes(call.assessment) ? "spam"
+          : call.assessment === "legitimate" ? "legitimate" : "secondary";
+        name.className = contactName ? "name" : `name ${verdictColor}`;
+        name.textContent = contactName || this.verdict(call, text);
+        const details = document.createElement("div");
+        details.className = "details";
+        details.textContent = `${displayNumber} \u00b7 ` +
+          this.formatTime(call, text, this._sampleTimes.get(state));
+        caller.append(name, details);
+        row.append(caller);
         const open = ["unknown", "suspect", "error"].includes(call.assessment);
         const spam = ["spam", "spam_list", "blacklist", "name_pattern"]
           .includes(call.assessment);
@@ -168,6 +177,7 @@ class PhoneBlockCallsCard extends HTMLElement {
             state.attributes.token_set && (report || whitelist)) {
           const button = document.createElement("button");
           button.textContent = report ? "\u26a0 Spam" : "\u2713 Whitelist";
+          button._phoneblockAction = report ? "spam" : "whitelist";
           button.disabled = this._pending.has(call.number);
           if (!this._buttons.has(call.number)) this._buttons.set(call.number, []);
           this._buttons.get(call.number).push(button);
@@ -208,6 +218,21 @@ class PhoneBlockCallsCard extends HTMLElement {
       }
     }
     this.append(card);
+    if (this.config.visible_rows !== undefined && Array.isArray(calls) && calls.length &&
+        state.state !== "unavailable") {
+      const container = card.children[card.children.length - 1];
+      const visible = Array.from(container.children).slice(0, this.config.visible_rows);
+      const measure = () => {
+        const heights = visible.map((row) => row.getBoundingClientRect?.().height || 0);
+        container.style.height = `${heights.every((height) => height > 0)
+          ? heights.reduce((sum, height) => sum + height, 0) : visible.length * 80}px`;
+      };
+      measure();
+      if (typeof ResizeObserver !== "undefined") {
+        this._rowObserver = new ResizeObserver(measure);
+        visible.forEach((row) => this._rowObserver.observe(row));
+      }
+    }
   }
 
   verdict(call, text) {
@@ -227,14 +252,14 @@ class PhoneBlockCallsCard extends HTMLElement {
     }
   }
 
-  formatTime(call, text) {
+  formatTime(call, text, sampleTime) {
     const now = Date.now();
-    const age = Number.isFinite(call.age_s) && call.age_s >= 0
-      ? call.age_s
+    const instant = Number.isFinite(call.age_s) && call.age_s >= 0
+      ? sampleTime - call.age_s * 1000
       : Number.isFinite(call.epoch_s) && call.epoch_s > 0
-        ? now / 1000 - call.epoch_s : null;
-    if (age === null) return text.unknownTime;
-    const date = new Date(now - Math.max(0, age) * 1000);
+        ? Math.min(now, call.epoch_s * 1000) : null;
+    if (instant === null) return text.unknownTime;
+    const date = new Date(instant);
     if (!Number.isFinite(date.getTime())) return text.unknownTime;
     const settings = this._hass.locale || {};
     const locale = settings.language || this._hass.language || undefined;
@@ -261,8 +286,10 @@ class PhoneBlockCallsCard extends HTMLElement {
     if (daysAgo === 0) return `${text.today} ${time}`;
     if (daysAgo === 1) return `${text.yesterday} ${time}`;
     const dateFormat = settings.date_format || "language";
+    const yearFormatter = new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone });
+    const showYear = yearFormatter.format(date) !== yearFormatter.format(new Date(now));
     const formatter = new Intl.DateTimeFormat(dateFormat === "system" ? undefined : locale, {
-      year: "numeric", month: "numeric", day: "numeric", timeZone,
+      ...(showYear ? { year: "numeric" } : {}), month: "numeric", day: "numeric", timeZone,
     });
     if (dateFormat === "language" || dateFormat === "system") {
       return `${formatter.format(date)} ${time}`;
@@ -275,15 +302,15 @@ class PhoneBlockCallsCard extends HTMLElement {
       ? last.value : "";
     const order = { DMY: ["day", "month", "year"], MDY: ["month", "day", "year"],
       YMD: ["year", "month", "day"] };
-    return `${order[dateFormat].map(get).join(separator)}${suffix} ${time}`;
+    return `${order[dateFormat].filter((part) => showYear || part !== "year")
+      .map(get).join(separator)}${suffix} ${time}`;
   }
 
   confirm(message, text, trigger, number) {
     return new Promise((resolve) => {
       const haDialog = Boolean(customElements.get("ha-dialog"));
       const dialog = document.createElement(haDialog ? "ha-dialog" : "dialog");
-      const previousFocus = this.getRootNode().activeElement;
-      const buttonIndex = (this._buttons.get(number) || []).indexOf(trigger);
+      const action = trigger._phoneblockAction;
       this._dialog = dialog;
       dialog.setAttribute("role", "dialog");
       dialog.setAttribute("aria-modal", "true");
@@ -317,9 +344,14 @@ class PhoneBlockCallsCard extends HTMLElement {
           this._renderAfterDialog = false;
           this.render();
         }
-        const button = (this._buttons.get(number) || [])[buttonIndex];
+        const buttons = this._buttons.get(number) || [];
+        const button = buttons.includes(trigger) ? trigger
+          : buttons.find((item) => item._phoneblockAction === action);
         if (button?.isConnected) button.focus();
-        else if (previousFocus?.isConnected) previousFocus.focus();
+        else {
+          this.setAttribute("tabindex", "-1");
+          this.focus();
+        }
         resolve(result);
       };
       cancel.addEventListener("click", () => finish(false));
