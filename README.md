@@ -27,14 +27,16 @@ recent calls.
 
 ## Recent calls card
 
-Add a manual dashboard card and replace the example entity ID:
+Add the card from the card picker ("PhoneBlock Recent Calls") and set it
+up in the visual editor, or add a manual card and replace the example
+entity ID:
 
 ```yaml
 type: custom:phoneblock-calls-card
 entity: sensor.phoneblock_calls
 max_rows: 10
 visible_rows: 5
-show_title: true
+hide_title: false
 title: PhoneBlock
 test_mode: false
 ```
@@ -43,7 +45,7 @@ test_mode: false
 calls (default: 10), up to the number exposed by the sensor. `visible_rows`
 is an optional positive integer that sizes the scrolling area to the first
 rows' rendered heights. Omit it to display rows without a scroll area.
-`show_title` defaults to `true`; set it to `false` to hide the heading.
+`hide_title` defaults to `false`; set it to `true` to hide the heading.
 `title` overrides the heading text. Set `test_mode: true` to try the
 confirmation dialog without sending a rating. Confirming or cancelling
 shows a test-mode notification. Rating buttons still require a linked

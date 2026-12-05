@@ -27,8 +27,8 @@ class PhoneBlockCallsCard extends HTMLElement {
         (!Number.isInteger(config.visible_rows) || config.visible_rows < 1)) {
       throw new Error("visible_rows must be a positive integer");
     }
-    if (config.show_title !== undefined && typeof config.show_title !== "boolean") {
-      throw new Error("show_title must be a boolean");
+    if (config.hide_title !== undefined && typeof config.hide_title !== "boolean") {
+      throw new Error("hide_title must be a boolean");
     }
     if (config.test_mode !== undefined && typeof config.test_mode !== "boolean") {
       throw new Error("test_mode must be a boolean");
@@ -38,7 +38,7 @@ class PhoneBlockCallsCard extends HTMLElement {
   }
 
   static getStubConfig() {
-    return { entity: "sensor.phoneblock_calls", max_rows: 10, show_title: true };
+    return { entity: "sensor.phoneblock_calls", max_rows: 10 };
   }
 
   // Visual editor: Home Assistant builds the form from this schema.
@@ -47,12 +47,12 @@ class PhoneBlockCallsCard extends HTMLElement {
       .toLowerCase().startsWith("de");
     const labels = de ? {
       entity: "Entit\u00e4t (PhoneBlock-Anrufe)", title: "Titel",
-      show_title: "Titel anzeigen", max_rows: "Maximale Anzahl Zeilen",
+      hide_title: "Titel ausblenden", max_rows: "Maximale Anzahl Zeilen",
       visible_rows: "Sichtbare Zeilen (dar\u00fcber scrollen)",
       test_mode: "Testmodus (Kn\u00f6pfe senden nichts)",
     } : {
       entity: "Entity (PhoneBlock calls)", title: "Title",
-      show_title: "Show title", max_rows: "Maximum rows",
+      hide_title: "Hide title", max_rows: "Maximum rows",
       visible_rows: "Visible rows (scroll beyond)",
       test_mode: "Test mode (buttons send nothing)",
     };
@@ -68,7 +68,7 @@ class PhoneBlockCallsCard extends HTMLElement {
         { name: "entity", required: true,
           selector: { entity: { filter: { integration: "phoneblock", domain: "sensor" } } } },
         { name: "title", selector: { text: {} } },
-        { name: "show_title", selector: { boolean: {} } },
+        { name: "hide_title", selector: { boolean: {} } },
         { type: "grid", name: "", schema: [
           { name: "max_rows", selector: { number: { min: 1, max: 100, mode: "box" } } },
           { name: "visible_rows", selector: { number: { min: 1, max: 100, mode: "box" } } },
@@ -168,7 +168,7 @@ class PhoneBlockCallsCard extends HTMLElement {
       .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
     `;
     card.append(style);
-    if (this.config.show_title !== false) {
+    if (this.config.hide_title !== true) {
       const heading = document.createElement("div");
       heading.className = "title";
       heading.textContent = this.config.title || text.title;

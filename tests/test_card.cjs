@@ -404,11 +404,11 @@ async function main() {
   for (const value of [0, -1, 1.5, "2"]) {
     assert.throws(() => card.setConfig({ entity: "sensor.calls", visible_rows: value }));
   }
-  assert.throws(() => card.setConfig({ entity: "sensor.calls", show_title: "false" }));
+  assert.throws(() => card.setConfig({ entity: "sensor.calls", hide_title: "true" }));
   const many = Array.from({ length: 15 }, (_, i) => ({
     number: String(100 + i), assessment: "unknown",
   }));
-  const layout = setup(many, "en", { max_rows: 12, visible_rows: 3, show_title: false });
+  const layout = setup(many, "en", { max_rows: 12, visible_rows: 3, hide_title: true });
   const scroll = find(layout, (item) => item.className === "rows-scroll")[0];
   assert.equal(scroll.style.height, "240px");
   assert.equal(rows(layout).length, 12);
