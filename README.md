@@ -39,7 +39,12 @@ The idea came from PhoneBlock issue [#844][issue-844].
 ## What it does
 
 - Shows recent calls in a Home Assistant sensor and the bundled dashboard card.
-- Exposes call counters and status entities, and reports account and SIP problems.
+- Counts calls, spam blocked, legitimate calls and errors for all time and for
+  the current session, like the PhoneBlock web UI.
+- Provides a Last call sensor for automations.
+- Shows the SIP registration, account and blocklist status, and raises Repairs
+  warnings for SIP and account problems.
+- Offers a diagnostics download without numbers, names or addresses.
 - Offers Spam and Whitelist actions in the card and as Home Assistant services.
 - Works with the PhoneBlock Home Assistant app or a dongle on the network.
 - Connects to the local dongle API only and does not contact phoneblock.net
@@ -80,6 +85,14 @@ Choose `Home Assistant app` to find the app automatically, or choose
 
 ## Entities
 
+All entities belong to one PhoneBlock device. Status values that are mainly
+useful for troubleshooting are in its Diagnostic section.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/device-light.png">
+  <img src="docs/device-dark.png" alt="PhoneBlock device entities" width="376">
+</picture>
+
 | Entity | Type | Meaning |
 | --- | --- | --- |
 | Calls | Sensor | Number of listed calls, with recent calls as attributes. |
@@ -99,7 +112,22 @@ Choose `Home Assistant app` to find the app automatically, or choose
 | Account | Binary sensor | On when no account is linked or it is rejected. |
 | Blocklist update | Binary sensor | On when the last blocklist update failed. |
 
-The Last call sensor provides the newest call details for automations.
+### Last call
+
+The Last call sensor holds the time of the newest call. Its attributes describe
+the call and can be used in automations:
+
+| Attribute | Meaning |
+| --- | --- |
+| `seq` | Sequence number of the call on the app or dongle. |
+| `number` | Number as the app or dongle reported it, for the actions below. |
+| `display_number` | Number in international format where possible. |
+| `display` | Caller display text from the router, for example a contact name. |
+| `assessment` | Verdict of the app or dongle, for example `spam_list`. |
+| `blocked` | `true` if the call was blocked as spam. |
+
+The sensor updates within 60 seconds of a call. Its attributes are kept in the
+Home Assistant history.
 
 ### Call counters
 
@@ -130,8 +158,10 @@ stat_type: change
 
 ## Diagnostics
 
-Download diagnostics from Settings > Devices & services > PhoneBlock > menu >
-Download diagnostics. Numbers, names, addresses and URLs are removed.
+Use `Download diagnostics` on the PhoneBlock device page, or in the menu of the
+entry under Settings > Devices & services > PhoneBlock. The file contains the
+status, the counters and the number of calls per verdict. Numbers, names,
+addresses and URLs are removed.
 
 ## Repairs
 
@@ -231,6 +261,7 @@ attributes to Home Assistant users who can read the sensor.
 
 ## Roadmap
 
+- Notification blueprint with Spam and Whitelist buttons.
 - Events.
 - Additional device information.
 
