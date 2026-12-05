@@ -86,13 +86,15 @@ test_mode: false
 
 The default title is localized, for example `PhoneBlock: Letzte Anrufe` in German.
 
-Each row shows a status symbol (check, cross, or question mark), followed by
-the caller name when available or the dongle's verdict, with the time and
-number. Numbers use international formatting when possible, using the dongle's
+Each row shows the caller name when available or the dongle's verdict, with
+the time and number below. A status symbol in front marks contacts (check),
+spam verdicts (cross) and unknown callers (question mark); other rows have
+none. Numbers use international formatting when possible, using the dongle's
 dial prefix or the Home Assistant country as a fallback.
 
 When rating actions are available, spam rows can show `Whitelist`, and unknown,
-suspect, or error rows can show `Spam`. Contact rows do not have an action button.
+suspect, or error rows can show `Spam`. Contact rows never show `Spam`; they show
+`Whitelist` only when their verdict is spam.
 Selecting an action opens a confirmation dialog with `Cancel` focused by default.
 
 With `test_mode: true`, the card exercises the confirmation dialog without
@@ -103,8 +105,8 @@ with two-digit date and time components. Today and yesterday use localized label
 
 The `phoneblock.report_spam` and `phoneblock.mark_not_spam` services accept a
 required `number` and an optional `config_entry_id`. Specify the entry ID when
-more than one PhoneBlock entry is active. The action sends the number as the
-dongle reported it.
+more than one PhoneBlock entry is active. The card's buttons send the number as
+the dongle reported it; a service call sends the number it is given.
 
 Example script with a number field:
 
