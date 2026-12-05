@@ -12,6 +12,9 @@
 - Ships the PhoneBlock icon for the integration and device pages.
 - Capitalizes the card labels Unknown, Legitimate and No calls yet, in English
   and German.
+- Adds a call notification blueprint with Spam and Whitelist buttons for the
+  Companion app. Tapping the notification opens a chosen dashboard or the
+  number's page on phoneblock.net.
 
 ## 0.1.0 (unreleased)
 

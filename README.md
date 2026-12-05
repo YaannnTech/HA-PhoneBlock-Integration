@@ -128,6 +128,13 @@ PhoneBlock device with its sensors appears under Settings > Devices & services.
 Open a dashboard, edit it, add a card and search for `PhoneBlock Recent Calls`.
 The visual editor shows all options. See [The card](#the-card) for details.
 
+### 5. Optional: Import the notification blueprint
+
+[![Import the blueprint][blueprint-badge]][blueprint]
+
+This button imports a ready-made automation that sends a notification after a
+call PhoneBlock let through. See [Notification blueprint](#notification-blueprint).
+
 ## The card
 
 Add `PhoneBlock Recent Calls` from the card picker and configure it with the
@@ -193,6 +200,33 @@ report_phoneblock_spam:
         number: "{{ number }}"
   mode: single
 ```
+
+## Notification blueprint
+
+The blueprint creates an automation from a short form. After a call, it sends a
+notification such as `+49 30 765432: Unknown caller`.
+
+- With the Home Assistant Companion app, the notification has a `Spam` button
+  for unknown, suspect and error calls, or a `Whitelist` button for blocked
+  calls. Pressing it rates the number like the card does. Anonymous calls and
+  contacts get no `Spam` button.
+- Other notification actions, for example `notify.pushover`, get the same
+  message without buttons.
+
+| Field | Meaning |
+| --- | --- |
+| Last call sensor | The PhoneBlock Last call sensor. |
+| Calls to notify about | Unknown, suspect or error calls let through (default), all let through, or all. |
+| Phone with the Companion app | Gets the notification with the button. |
+| Other notification action | Optional, gets the message without buttons. |
+| Dashboard path | Optional, the view a tap opens, for example `/dashboard-phoneblock/calls`. Default: The number's page on phoneblock.net. |
+| Buttons active for | How long a button press is handled, 2 hours by default. |
+| Test mode | Button presses only confirm and do not rate the number. |
+
+The integration polls every 60 seconds and shows only the newest listed call,
+so a notification can come up to a minute late, and when several calls arrive
+between two polls, only the newest one gets a notification. The texts are in
+English.
 
 ## Entities
 
@@ -306,7 +340,6 @@ attributes to Home Assistant users who can read the sensor.
 
 ## Roadmap
 
-- Notification blueprint with Spam and Whitelist buttons.
 - Events.
 - Additional device information.
 
@@ -323,4 +356,6 @@ app icon from the [PhoneBlock repository](https://github.com/haumacher/phonebloc
 [market]: https://my.home-assistant.io/redirect/marketplace_repository/?owner=YaannnTech&repository=HA-PhoneBlock-Integration&category=integration
 [market-badge]: https://my.home-assistant.io/badges/marketplace_repository.svg
 [setup]: https://my.home-assistant.io/redirect/config_flow_start/?domain=phoneblock
+[blueprint]: https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FYaannnTech%2FHA-PhoneBlock-Integration%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fphoneblock%2Fcall_notification.yaml
+[blueprint-badge]: https://my.home-assistant.io/badges/blueprint_import.svg
 [setup-badge]: https://my.home-assistant.io/badges/config_flow_start.svg
