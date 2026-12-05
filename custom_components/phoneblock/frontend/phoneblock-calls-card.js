@@ -102,10 +102,12 @@ class PhoneBlockCallsCard extends HTMLElement {
       .caller { flex: 1 1 auto; min-width: 0; }
       .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis;
         white-space: nowrap; }
-      .name.contact::after { content: " \\2713"; color: var(--success-color); }
+      .caller { position: relative; padding-left: 1.6em; }
+      .name::before { position: absolute; left: 0; width: 1.2em; text-align: center; }
+      .name.contact::before { content: "\\2713"; color: var(--success-color); }
       .name.spam { color: var(--error-color); }
-      .name.spam::after { content: " \\2717"; }
-      .name.unknown::after { content: " ?"; color: var(--warning-color); }
+      .name.spam::before { content: "\\2717"; }
+      .name.unknown::before { content: "?"; color: var(--warning-color); }
       .name.legitimate { color: var(--success-color); }
       .name.secondary, .details { color: var(--secondary-text-color); }
       .details { font-size: .85em; overflow: hidden; text-overflow: ellipsis;
