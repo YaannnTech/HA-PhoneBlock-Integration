@@ -54,7 +54,7 @@ blueprint:
       name: Dashboard path
       description: >-
         Optional. The dashboard view to open when the Companion app
-        notification is tapped: the part of its address after the server name,
+        notification is tapped: The part of its address after the server name,
         for example /dashboard-phoneblock/calls. Without it, a tap opens the
         number's page on phoneblock.net.
       default: ""
