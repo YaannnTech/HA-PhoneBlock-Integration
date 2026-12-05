@@ -15,6 +15,9 @@ class PhoneBlockCallsCard extends HTMLElement {
   }
 
   setConfig(config) {
+    // The visual editor may leave cleared fields as null or "".
+    config = Object.fromEntries(Object.entries(config || {})
+      .filter(([, value]) => value !== null && value !== ""));
     if (!config.entity) throw new Error("An entity is required");
     if (config.max_rows !== undefined &&
         (!Number.isInteger(config.max_rows) || config.max_rows < 1)) {
@@ -35,7 +38,46 @@ class PhoneBlockCallsCard extends HTMLElement {
   }
 
   static getStubConfig() {
-    return { entity: "sensor.phoneblock_calls", max_rows: 10 };
+    return { entity: "sensor.phoneblock_calls", max_rows: 10, show_title: true };
+  }
+
+  // Visual editor: Home Assistant builds the form from this schema.
+  static getConfigForm() {
+    const de = (document.documentElement.lang || navigator.language || "")
+      .toLowerCase().startsWith("de");
+    const labels = de ? {
+      entity: "Entit\u00e4t (PhoneBlock-Anrufe)", title: "Titel",
+      show_title: "Titel anzeigen", max_rows: "Maximale Anzahl Zeilen",
+      visible_rows: "Sichtbare Zeilen (dar\u00fcber scrollen)",
+      test_mode: "Testmodus (Kn\u00f6pfe senden nichts)",
+    } : {
+      entity: "Entity (PhoneBlock calls)", title: "Title",
+      show_title: "Show title", max_rows: "Maximum rows",
+      visible_rows: "Visible rows (scroll beyond)",
+      test_mode: "Test mode (buttons send nothing)",
+    };
+    const helpers = de ? {
+      title: "Leer lassen f\u00fcr \u201ePhoneBlock: Letzte Anrufe\u201c",
+      visible_rows: "Leer lassen, um alle Zeilen ohne Scrollen zu zeigen",
+    } : {
+      title: "Leave empty for \u201cPhoneBlock: Recent Calls\u201d",
+      visible_rows: "Leave empty to show all rows without scrolling",
+    };
+    return {
+      schema: [
+        { name: "entity", required: true,
+          selector: { entity: { filter: { integration: "phoneblock", domain: "sensor" } } } },
+        { name: "title", selector: { text: {} } },
+        { name: "show_title", selector: { boolean: {} } },
+        { type: "grid", name: "", schema: [
+          { name: "max_rows", selector: { number: { min: 1, max: 100, mode: "box" } } },
+          { name: "visible_rows", selector: { number: { min: 1, max: 100, mode: "box" } } },
+        ] },
+        { name: "test_mode", selector: { boolean: {} } },
+      ],
+      computeLabel: (item) => labels[item.name],
+      computeHelper: (item) => helpers[item.name],
+    };
   }
 
   getCardSize() {
@@ -438,6 +480,6 @@ customElements.define("phoneblock-calls-card", PhoneBlockCallsCard);
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: "phoneblock-calls-card",
-  name: "PhoneBlock Calls",
-  description: "Recent PhoneBlock calls",
+  name: "PhoneBlock Recent Calls",
+  description: "Recent calls from PhoneBlock with Spam and Whitelist actions",
 });
