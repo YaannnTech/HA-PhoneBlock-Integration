@@ -189,7 +189,7 @@ async def test_first_call_after_empty_list_and_contacts(hass, setup):
 async def test_dashboard_path_wins_over_number_page(hass, setup):
     """A set dashboard path is opened instead of the phoneblock.net page."""
     start, notify, _, _, _ = setup
-    await start(dashboard_path="/lovelace/calls")
+    await start(dashboard_path="/dashboard-phoneblock/calls")
     await _new_call(hass, 2)
-    assert notify[0].data["data"]["clickAction"] == "/lovelace/calls"
-    assert notify[0].data["data"]["url"] == "/lovelace/calls"
+    assert notify[0].data["data"]["clickAction"] == "/dashboard-phoneblock/calls"
+    assert notify[0].data["data"]["url"] == "/dashboard-phoneblock/calls"

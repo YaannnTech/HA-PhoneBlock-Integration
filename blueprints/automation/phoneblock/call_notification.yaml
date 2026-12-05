@@ -53,8 +53,9 @@ blueprint:
     dashboard_path:
       name: Dashboard path
       description: >-
-        Optional. Opens this dashboard when the Companion app notification is
-        tapped, for example /lovelace/calls. Without it, a tap opens the
+        Optional. The dashboard view to open when the Companion app
+        notification is tapped: the part of its address after the server name,
+        for example /dashboard-phoneblock/calls. Without it, a tap opens the
         number's page on phoneblock.net.
       default: ""
       selector:
