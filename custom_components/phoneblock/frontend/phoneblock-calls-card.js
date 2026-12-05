@@ -90,6 +90,7 @@ class PhoneBlockCallsCard extends HTMLElement {
       unknown: "unknown",
     };
     this.replaceChildren();
+    const timeSpans = [];
     this._buttons.clear();
     const card = document.createElement("ha-card");
     const style = document.createElement("style");
@@ -101,13 +102,15 @@ class PhoneBlockCallsCard extends HTMLElement {
       .caller { flex: 1 1 auto; min-width: 0; }
       .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis;
         white-space: nowrap; }
+      .name.contact::after { content: " \\2713"; color: var(--success-color); }
       .name.spam { color: var(--error-color); }
       .name.legitimate { color: var(--success-color); }
       .name.secondary, .details { color: var(--secondary-text-color); }
       .details { font-size: .85em; overflow: hidden; text-overflow: ellipsis;
         white-space: nowrap; }
       .details { font-variant-numeric: tabular-nums; }
-      .details .number { margin-left: 1em; }
+      .details .time { display: inline-block; }
+      .details .number { margin-left: .6em; }
       button { flex: none; min-height: 44px; padding: 8px 14px; cursor: pointer;
         color: var(--primary-color); background: var(--card-background-color);
         border: 1px solid var(--divider-color); border-radius: 8px; font: inherit; }
@@ -161,12 +164,13 @@ class PhoneBlockCallsCard extends HTMLElement {
         const verdictColor = ["spam", "spam_list", "blacklist", "name_pattern", "suspect"]
           .includes(call.assessment) ? "spam"
           : call.assessment === "legitimate" ? "legitimate" : "secondary";
-        name.className = contactName ? "name" : `name ${verdictColor}`;
+        name.className = contactName ? "name contact" : `name ${verdictColor}`;
         name.textContent = contactName || this.verdict(call, text);
         const details = document.createElement("div");
         details.className = "details";
         const when = document.createElement("span");
         when.className = "time";
+        timeSpans.push(when);
         when.textContent = this.formatTime(call, text, this._sampleTimes.get(state));
         const number = document.createElement("span");
         number.className = "number";
@@ -225,6 +229,12 @@ class PhoneBlockCallsCard extends HTMLElement {
       }
     }
     this.append(card);
+    // One width for every time, so the numbers start in one column.
+    const widths = timeSpans.map((span) => span.getBoundingClientRect?.().width || 0);
+    const widest = Math.max(0, ...widths);
+    if (widest > 0) {
+      for (const span of timeSpans) span.style.minWidth = `${Math.ceil(widest)}px`;
+    }
     if (this.config.visible_rows !== undefined && Array.isArray(calls) && calls.length &&
         state.state !== "unavailable") {
       const container = card.children[card.children.length - 1];

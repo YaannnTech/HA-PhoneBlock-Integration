@@ -161,7 +161,7 @@ async function main() {
     ["Petra Beispiel", "unknown|02244123456"],
     ["unknown", "unknown|+49 30 123450044"], ["unknown", "unknown|123"],
   ]);
-  assert.equal(primary(rows(callers)[1]).className, "name");
+  assert.equal(primary(rows(callers)[1]).className, "name contact");
   assert.equal(find(rows(callers)[1], (item) => item.className?.includes("badge")).length, 0);
   assert.match(callers.children[0].children[0].textContent, /text-overflow: ellipsis/);
   assert.match(callers.children[0].children[0].textContent, /button \{ flex: none; min-height: 44px/);
