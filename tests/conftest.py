@@ -51,5 +51,7 @@ def entry(hass):
 def api_mock(aioclient_mock):
     """Provide status and calls responses."""
     aioclient_mock.get(f"{BASE}/api/status", json=STATUS)
-    aioclient_mock.get(f"{BASE}/api/calls?limit=20", json={"total": 0, "calls": []})
+    aioclient_mock.get(f"{BASE}/api/calls?limit=1", json={"total": 0, "calls": []})
+    calls_url = f"{BASE}/api/calls?limit=100"
+    aioclient_mock.get(calls_url, json={"total": 0, "calls": []})
     return aioclient_mock

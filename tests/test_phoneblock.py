@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 import subprocess
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, call, patch
 
 import aiohttp
 import pytest
@@ -20,7 +20,10 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.phoneblock.api import PhoneBlockClient, PhoneBlockError
-from custom_components.phoneblock.config_flow import normalize_host
+from custom_components.phoneblock.config_flow import (
+    PhoneBlockConfigFlow,
+    normalize_host,
+)
 from custom_components.phoneblock.const import DOMAIN
 from custom_components.phoneblock.coordinator import PhoneBlockCoordinator
 from custom_components.phoneblock.numbers import format_numbers
@@ -150,7 +153,8 @@ async def test_app_flow_http_errors(hass, aioclient_mock, status, reason):
 async def test_forbidden_client_and_setup(hass, aioclient_mock, is_app, key):
     """Map a non-JSON 403 by connection type and preserve it in setup."""
     aioclient_mock.get(f"{BASE}/api/status", status=403, text="Forbidden")
-    aioclient_mock.get(f"{BASE}/api/calls?limit=20", json={"total": 0, "calls": []})
+    aioclient_mock.get(f"{BASE}/api/calls?limit=1", json={"total": 0, "calls": []})
+    aioclient_mock.get(f"{BASE}/api/calls?limit=100", json={"total": 0, "calls": []})
     client = PhoneBlockClient(async_get_clientsession(hass), BASE, is_app=is_app)
     with pytest.raises(PhoneBlockError, match=key):
         await client.status()
@@ -306,10 +310,161 @@ async def test_cached_dial_prefix(
     assert client.status.await_count == 1
 
 
+async def test_calls_change_detection(hass, entry):
+    """Fetch the full list when the newest sequence or total changes."""
+    client = SimpleNamespace(
+        calls=AsyncMock(
+            side_effect=[
+                {"total": 2, "calls": [{"seq": 10}]},
+                {"total": 2, "calls": [{"seq": 10, "number": "10"}]},
+                {"total": 2, "calls": [{"seq": 11}]},
+                {
+                    "total": 2,
+                    "calls": [{"seq": 11, "number": "11"}, {"seq": 10}],
+                },
+            ]
+        ),
+        status=AsyncMock(return_value=STATUS),
+    )
+    coordinator = PhoneBlockCoordinator(hass, entry, client)
+    await coordinator._async_update_data()
+    result = await coordinator._async_update_data()
+    assert result["calls"][0]["number"] == "11"
+    assert client.calls.await_args_list == [
+        call(1),
+        call(100),
+        call(1),
+        call(100),
+    ]
+
+
+async def test_calls_cleared_on_device(hass, entry):
+    """Fetch the full list after the dongle reports its list was cleared."""
+    client = SimpleNamespace(
+        calls=AsyncMock(
+            side_effect=[
+                {"total": 2, "calls": [{"seq": 10}]},
+                {"total": 2, "calls": [{"seq": 10, "number": "10"}, {"seq": 9}]},
+                {"total": 0, "calls": []},
+                {"total": 0, "calls": []},
+            ]
+        ),
+        status=AsyncMock(return_value=STATUS),
+    )
+    coordinator = PhoneBlockCoordinator(hass, entry, client)
+    await coordinator._async_update_data()
+    result = await coordinator._async_update_data()
+    assert result["total"] == 0
+    assert result["calls"] == []
+    assert client.calls.await_args_list == [
+        call(1),
+        call(100),
+        call(1),
+        call(100),
+    ]
+
+
+async def test_calls_sequence_reset_fetches_full_list(hass, entry):
+    """Fetch the full list if the dongle restarts its call sequence."""
+    client = SimpleNamespace(
+        calls=AsyncMock(
+            side_effect=[
+                {"total": 2, "calls": [{"seq": 10}]},
+                {"total": 2, "calls": [{"seq": 10, "number": "10"}, {"seq": 9}]},
+                {"total": 2, "calls": [{"seq": 1}]},
+                {"total": 2, "calls": [{"seq": 1, "number": "1"}, {"seq": 0}]},
+            ]
+        ),
+        status=AsyncMock(return_value=STATUS),
+    )
+    coordinator = PhoneBlockCoordinator(hass, entry, client)
+    await coordinator._async_update_data()
+    result = await coordinator._async_update_data()
+    assert result["calls"][0]["number"] == "1"
+    assert client.calls.await_args_list == [
+        call(1),
+        call(100),
+        call(1),
+        call(100),
+    ]
+
+
+async def test_missing_call_sequence_fetches_full_list_each_time(hass, entry):
+    """Fall back to a full fetch whenever the newest call has no sequence."""
+    client = SimpleNamespace(
+        calls=AsyncMock(
+            side_effect=[
+                {"total": 1, "calls": [{"seq": 10}]},
+                {"total": 1, "calls": [{"seq": 10, "number": "10"}]},
+                {"total": 1, "calls": [{"number": "10"}]},
+                {"total": 1, "calls": [{"number": "10"}]},
+                {"total": 1, "calls": [{"number": "10"}]},
+                {"total": 1, "calls": [{"number": "10"}]},
+            ]
+        ),
+        status=AsyncMock(return_value=STATUS),
+    )
+    coordinator = PhoneBlockCoordinator(hass, entry, client)
+    await coordinator._async_update_data()
+    await coordinator._async_update_data()
+    await coordinator._async_update_data()
+    assert client.calls.await_args_list == [
+        call(1),
+        call(100),
+        call(1),
+        call(100),
+        call(1),
+        call(100),
+    ]
+
+
+async def test_coordinator_poll_interval(hass, entry):
+    """Poll the dongle every 60 seconds."""
+    coordinator = PhoneBlockCoordinator(hass, entry, SimpleNamespace())
+    assert coordinator.update_interval.total_seconds() == 60
+
+
+async def test_unchanged_calls_skip_full_fetch_and_state_write(
+    hass, entry, aioclient_mock
+):
+    """Return the same data object and avoid a sensor write if calls are unchanged."""
+    aioclient_mock.get(f"{BASE}/api/status", json=STATUS)
+    aioclient_mock.get(
+        f"{BASE}/api/calls?limit=1",
+        json={"total": 1, "calls": [{"seq": 5}]},
+    )
+    aioclient_mock.get(
+        f"{BASE}/api/calls?limit=100",
+        json={"total": 1, "calls": [{"seq": 5, "number": "123"}]},
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    previous_data = coordinator.data
+    previous_state = hass.states.get("sensor.phoneblock_calls")
+    coordinator.client.calls = AsyncMock(
+        return_value={"total": 1, "calls": [{"seq": 5, "number": "123"}]}
+    )
+
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert coordinator.client.calls.await_args_list == [call(1)]
+    assert coordinator.data is previous_data
+    assert hass.states.get("sensor.phoneblock_calls").last_updated == (
+        previous_state.last_updated
+    )
+
+
 async def test_dial_prefix_refresh(hass, entry):
     """Apply a changed prefix after status invalidation."""
     client = SimpleNamespace(
-        calls=AsyncMock(return_value={"total": 1, "calls": [{"number": "2025550143"}]}),
+        calls=AsyncMock(
+            return_value={
+                "total": 1,
+                "calls": [{"number": "2025550143", "seq": 1}],
+            }
+        ),
         status=AsyncMock(
             side_effect=[
                 {**STATUS, "dial_prefix": "+49", "dial_prefix_set": True},
@@ -326,10 +481,11 @@ async def test_dial_prefix_refresh(hass, entry):
     assert second["calls"][0]["display_number"] == "+1 202-555-0143"
     assert second["dial_prefix"] == "+1"
     assert client.status.await_count == 2
+    assert client.calls.await_args_list == [call(1), call(100), call(1)]
 
 
 async def test_calls_sensor(hass, entry, aioclient_mock):
-    """Expose the total and trim private call data to 20 rows."""
+    """Ignore old limit options and expose up to 100 calls."""
     rows = [
         {
             "number": str(i),
@@ -345,12 +501,16 @@ async def test_calls_sensor(hass, entry, aioclient_mock):
         for i in range(25)
     ]
     aioclient_mock.get(f"{BASE}/api/status", json=STATUS)
-    aioclient_mock.get(f"{BASE}/api/calls?limit=20", json={"total": 25, "calls": rows})
+    aioclient_mock.get(
+        f"{BASE}/api/calls?limit=1", json={"total": 25, "calls": rows[:1]}
+    )
+    aioclient_mock.get(f"{BASE}/api/calls?limit=100", json={"total": 25, "calls": rows})
+    hass.config_entries.async_update_entry(entry, options={"call_limit": 5})
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     state = hass.states.get("sensor.phoneblock_calls")
     assert state.state == "25"
-    assert len(state.attributes["calls"]) == 20
+    assert len(state.attributes["calls"]) == 25
     assert state.attributes["calls"][0]["display_number"] == "0"
     assert "secret" not in state.attributes["calls"][0]
     assert "location" not in state.attributes["calls"][0]
@@ -370,46 +530,9 @@ async def test_calls_sensor(hass, entry, aioclient_mock):
     assert "calls" in CallsSensor(coordinator, entry)._unrecorded_attributes
 
 
-async def test_options_change_reloads_and_limits_calls(hass, entry, aioclient_mock):
-    """Apply the selected limit to requests and sensor attributes after reload."""
-    aioclient_mock.get(f"{BASE}/api/status", json=STATUS)
-    aioclient_mock.get(f"{BASE}/api/calls?limit=20", json={"total": 0, "calls": []})
-    aioclient_mock.get(
-        f"{BASE}/api/calls?limit=5",
-        json={"total": 8, "calls": [{"number": str(i)} for i in range(8)]},
-    )
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["data_schema"]({}) == {"call_limit": 20}
-    assert result["data_schema"]({"call_limit": 100}) == {"call_limit": 100}
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"call_limit": 5.5}
-    )
-    assert result["errors"]["base"] == "invalid_call_limit"
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"call_limit": 5}
-    )
-    assert result["type"] == "create_entry"
-    await hass.async_block_till_done()
-    assert entry.options["call_limit"] == 5
-    state = hass.states.get("sensor.phoneblock_calls")
-    assert state.state == "8"
-    assert len(state.attributes["calls"]) == 5
-    assert any(
-        str(call[1]) == f"{BASE}/api/calls?limit=5"
-        for call in aioclient_mock.mock_calls
-    )
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["data_schema"]({}) == {"call_limit": 5}
-
-
-@pytest.mark.parametrize("limit", [4, 101])
-async def test_options_bounds(hass, entry, api_mock, limit):
-    """Reject values outside the supported call range."""
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    with pytest.raises(vol.Invalid):
-        result["data_schema"]({"call_limit": limit})
+def test_options_flow_removed():
+    """Do not expose an options flow for the integration."""
+    assert "async_get_options_flow" not in PhoneBlockConfigFlow.__dict__
 
 
 async def test_card_url_tracks_file_content(hass, tmp_path):
@@ -442,15 +565,16 @@ async def test_card_url_tracks_file_content(hass, tmp_path):
     "service,path", [("report_spam", "/api/rate"), ("mark_not_spam", "/api/whitelist")]
 )
 async def test_service_success(hass, entry, api_mock, service, path):
-    """Send the correct form and refresh after each successful action."""
+    """Send the correct form and force a full refresh after each action."""
     api_mock.post(f"{BASE}{path}", json={"ok": True})
     assert await hass.config_entries.async_setup(entry.entry_id)
     coordinator = entry.runtime_data
-    with patch.object(coordinator, "async_refresh", new_callable=AsyncMock) as refresh:
-        await hass.services.async_call(
-            DOMAIN, service, {"number": "+491234"}, blocking=True
-        )
-    refresh.assert_awaited_once()
+    coordinator.client.calls = AsyncMock(return_value={"total": 0, "calls": []})
+    coordinator.client.status = AsyncMock(return_value=STATUS)
+    await hass.services.async_call(
+        DOMAIN, service, {"number": "+491234"}, blocking=True
+    )
+    assert coordinator.client.calls.await_args_list == [call(1), call(100)]
     assert coordinator._status_generation == 1
     request = next(
         call for call in api_mock.mock_calls if str(call[1]) == f"{BASE}{path}"
@@ -556,7 +680,14 @@ async def test_status_polling(hass, entry):
         assert client.status.await_count == 3
         await coordinator._async_update_data()
         assert client.status.await_count == 3
-    assert client.calls.await_count == 5
+    assert client.calls.await_args_list == [
+        call(1),
+        call(100),
+        call(1),
+        call(1),
+        call(1),
+        call(1),
+    ]
 
 
 async def test_status_invalidation_during_fetch(hass, entry):
@@ -586,7 +717,7 @@ async def test_concurrent_status_fetches_are_ordered(hass, entry):
     coordinator = PhoneBlockCoordinator(hass, entry, client)
 
     async def calls(limit):
-        assert limit == 20
+        assert limit in {1, 100}
         return {"total": 0, "calls": []}
 
     async def status():
@@ -605,7 +736,7 @@ async def test_concurrent_status_fetches_are_ordered(hass, entry):
         coordinator.invalidate_status()
         second = asyncio.create_task(coordinator._async_update_data())
         await asyncio.sleep(0)
-        assert client.calls.await_count == 1
+        assert client.calls.await_count == 2
         assert client.status.await_count == 1
         release_first.set()
         first_data, second_data = await asyncio.wait_for(
@@ -630,12 +761,19 @@ async def test_concurrent_refreshes_fetch_calls_in_order(hass, entry):
     coordinator = PhoneBlockCoordinator(hass, entry, client)
     published = []
 
-    async def calls(_limit):
+    async def calls(limit):
         if client.calls.await_count == 1:
             started.set()
             await release.wait()
-            return {"total": 1, "calls": [{"number": "111"}]}
-        return {"total": 1, "calls": [{"number": "222"}]}
+            return {"total": 1, "calls": [{"number": "111", "seq": 1}]}
+        if client.calls.await_count == 2:
+            return {"total": 1, "calls": [{"number": "111", "seq": 1}]}
+        if limit == 1:
+            return {"total": 2, "calls": [{"number": "222", "seq": 2}]}
+        return {
+            "total": 2,
+            "calls": [{"number": "222", "seq": 2}, {"number": "111", "seq": 1}],
+        }
 
     async def refresh():
         result = await coordinator._async_update_data()
@@ -683,8 +821,9 @@ async def test_service_loaded_entries(hass, entry, api_mock):
         data={"kind": "device", "host": "second.test"},
     )
     api_mock.get("http://second.test/api/status", json=STATUS)
+    api_mock.get("http://second.test/api/calls?limit=1", json={"total": 0, "calls": []})
     api_mock.get(
-        "http://second.test/api/calls?limit=20", json={"total": 0, "calls": []}
+        "http://second.test/api/calls?limit=100", json={"total": 0, "calls": []}
     )
     api_mock.post("http://second.test/api/rate", json={"ok": True})
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -761,7 +900,11 @@ async def test_app_port_resolved_on_reload(hass, aioclient_mock):
     for port in (12345, 12346):
         aioclient_mock.get(f"http://127.0.0.1:{port}/api/status", json=STATUS)
         aioclient_mock.get(
-            f"http://127.0.0.1:{port}/api/calls?limit=20",
+            f"http://127.0.0.1:{port}/api/calls?limit=1",
+            json={"total": 0, "calls": []},
+        )
+        aioclient_mock.get(
+            f"http://127.0.0.1:{port}/api/calls?limit=100",
             json={"total": 0, "calls": []},
         )
     client = SimpleNamespace(

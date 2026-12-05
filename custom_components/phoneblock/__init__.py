@@ -102,6 +102,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             )
             raise error(translation_domain=DOMAIN, translation_key=key) from err
         coordinator.invalidate_status()
+        coordinator.force_full_fetch()
         await coordinator.async_refresh()
 
     schema = vol.Schema(
