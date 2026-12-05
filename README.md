@@ -21,9 +21,10 @@ This integration and its card work with all of them.
 
 ## Why a card next to the dongle web UI?
 
-The dongle web UI is an admin interface. It has its own address, shows all
-settings and can be protected by a sign-in. Household members who only want to
-see who called rarely open it.
+The dongle web UI is an admin interface that shows all settings. On a dongle
+it has its own address and can be protected by a sign-in. In the Home
+Assistant app, it opens from the sidebar for Home Assistant admins only.
+Household members who only want to see who called rarely open it, or cannot.
 
 In many homes, Home Assistant is the central interface for the whole house.
 Its dashboards run on a tablet on the wall or in the Home Assistant app on a
