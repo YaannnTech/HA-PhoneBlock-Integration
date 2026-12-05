@@ -53,7 +53,10 @@ number of recent calls. Call details are excluded from the Home Assistant
 recorder.
 Where possible, numbers are shown in international format using the dongle's
 country prefix or the Home Assistant country as a fallback, and actions use
-the number as the dongle reported it.
+the number as the dongle reported it. The card shows the contact name when
+available, or the formatted number otherwise. Dates and times follow the
+user's Home Assistant profile format and time zone settings; recent calls
+use today or yesterday instead of a date.
 
 ## Actions
 

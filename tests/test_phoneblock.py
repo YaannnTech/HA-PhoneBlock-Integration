@@ -353,12 +353,12 @@ async def test_calls_sensor(hass, entry, aioclient_mock):
     assert len(state.attributes["calls"]) == 20
     assert state.attributes["calls"][0]["display_number"] == "0"
     assert "secret" not in state.attributes["calls"][0]
+    assert "location" not in state.attributes["calls"][0]
     assert {
         key: state.attributes["calls"][0][key]
-        for key in ("label", "location", "wildcard", "direct_votes", "range_votes")
+        for key in ("label", "wildcard", "direct_votes", "range_votes")
     } == {
         "label": "(DE) 0123",
-        "location": "Berlin",
         "wildcard": True,
         "direct_votes": 2,
         "range_votes": 3,

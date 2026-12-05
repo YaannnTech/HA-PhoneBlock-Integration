@@ -37,10 +37,13 @@ class PhoneBlockCallsCard extends HTMLElement {
     const previous = this._hass && this.config &&
       this._hass.states[this.config.entity];
     const previousLanguage = this._hass && this._hass.language;
-    const previousLocale = this._hass && this._hass.locale?.language;
+    const previousLocale = this._hass?.locale;
+    const previousTimeZone = this._hass?.config?.time_zone;
     this._hass = hass;
     if (this.config && (!this._rendered || previousLanguage !== hass.language ||
-        previousLocale !== hass.locale?.language ||
+        ["language", "time_format", "date_format", "time_zone"].some(
+          (key) => previousLocale?.[key] !== hass.locale?.[key]
+        ) || previousTimeZone !== hass.config?.time_zone ||
         previous !== hass.states[this.config.entity])) {
       this.render();
     }
@@ -140,10 +143,11 @@ class PhoneBlockCallsCard extends HTMLElement {
         const displayNumber = call.display_number || call.number || "-";
         const name = document.createElement("div");
         name.className = "name";
-        name.textContent = (numberDisplay ? "" : display) || call.location || "";
+        const contactName = numberDisplay ? "" : display;
+        name.textContent = contactName || displayNumber;
         const number = document.createElement("div");
         number.className = "number";
-        number.textContent = displayNumber;
+        number.textContent = contactName ? displayNumber : "";
         const time = document.createElement("div");
         time.className = "time";
         time.textContent = this.formatTime(call, text);
@@ -158,8 +162,7 @@ class PhoneBlockCallsCard extends HTMLElement {
         const spam = ["spam", "spam_list", "blacklist", "name_pattern"]
           .includes(call.assessment);
         const spamMarker = /^[ \t]*spam(?:$|[: \t\-_.])/i.test(display);
-        const contactName = display && !numberDisplay && !spamMarker;
-        const report = open && !contactName;
+        const report = open && !(contactName && !spamMarker);
         const whitelist = spam;
         if (/^\+?[0-9]{3,31}$/.test(call.number || "") &&
             state.attributes.token_set && (report || whitelist)) {
@@ -233,17 +236,46 @@ class PhoneBlockCallsCard extends HTMLElement {
     if (age === null) return text.unknownTime;
     const date = new Date(now - Math.max(0, age) * 1000);
     if (!Number.isFinite(date.getTime())) return text.unknownTime;
-    const locale = this._hass.locale?.language || this._hass.language || undefined;
-    const time = date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
-    const today = new Date(now);
-    today.setHours(0, 0, 0, 0);
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const day = new Date(date);
-    day.setHours(0, 0, 0, 0);
-    if (day.getTime() === today.getTime()) return `${text.today} ${time}`;
-    if (day.getTime() === yesterday.getTime()) return `${text.yesterday} ${time}`;
-    return `${date.toLocaleDateString(locale, { day: "numeric", month: "numeric" })} ${time}`;
+    const settings = this._hass.locale || {};
+    const locale = settings.language || this._hass.language || undefined;
+    const timeZone = settings.time_zone === "server"
+      ? this._hass.config?.time_zone : undefined;
+    const timeFormat = settings.time_format || "language";
+    const amPm = timeFormat === "12" || (
+      (timeFormat === "language" || timeFormat === "system") &&
+      new Date("January 1, 2023 22:00:00")
+        .toLocaleString(timeFormat === "system" ? undefined : locale).includes("10")
+    );
+    const time = new Intl.DateTimeFormat(locale, {
+      hour: "numeric", minute: "2-digit", hourCycle: amPm ? "h12" : "h23", timeZone,
+    }).format(date);
+    const dayFormatter = new Intl.DateTimeFormat("en-US", {
+      year: "numeric", month: "numeric", day: "numeric", timeZone,
+    });
+    const dayNumber = (value) => {
+      const parts = dayFormatter.formatToParts(value);
+      const get = (type) => Number(parts.find((part) => part.type === type).value);
+      return Date.UTC(get("year"), get("month") - 1, get("day")) / 86400000;
+    };
+    const daysAgo = dayNumber(new Date(now)) - dayNumber(date);
+    if (daysAgo === 0) return `${text.today} ${time}`;
+    if (daysAgo === 1) return `${text.yesterday} ${time}`;
+    const dateFormat = settings.date_format || "language";
+    const formatter = new Intl.DateTimeFormat(dateFormat === "system" ? undefined : locale, {
+      year: "numeric", month: "numeric", day: "numeric", timeZone,
+    });
+    if (dateFormat === "language" || dateFormat === "system") {
+      return `${formatter.format(date)} ${time}`;
+    }
+    const parts = formatter.formatToParts(date);
+    const get = (type) => parts.find((part) => part.type === type)?.value;
+    const separator = get("literal");
+    const last = parts[parts.length - 1];
+    const suffix = last.type === "literal" && !(locale === "bg" && dateFormat === "YMD")
+      ? last.value : "";
+    const order = { DMY: ["day", "month", "year"], MDY: ["month", "day", "year"],
+      YMD: ["year", "month", "day"] };
+    return `${order[dateFormat].map(get).join(separator)}${suffix} ${time}`;
   }
 
   confirm(message, text, trigger, number) {

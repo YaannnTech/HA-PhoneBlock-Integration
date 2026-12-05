@@ -21,7 +21,6 @@ CALL_FIELDS = (
     "display",
     "assessment",
     "label",
-    "location",
     "wildcard",
     "direct_votes",
     "range_votes",

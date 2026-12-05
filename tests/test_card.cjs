@@ -145,8 +145,8 @@ async function main() {
   ]);
   assert.deepEqual(rows(callers).map((row) => row.children[0].children.slice(0, 2)
     .map((item) => item.textContent)), [
-    ["Berlin", "+49 30 123450066"], ["Petra Beispiel", "02244123456"],
-    ["", "+49 30 123450044"], ["Berlin", "123"],
+    ["+49 30 123450066", ""], ["Petra Beispiel", "02244123456"],
+    ["+49 30 123450044", ""], ["123", ""],
   ]);
 
   const realNow = Date.now;
@@ -169,10 +169,16 @@ async function main() {
   ];
   for (const lang of ["de", "en"]) {
     const times = setup(calls, lang);
-    const fmt = (date) => date.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
-    const date = earlier.toLocaleDateString(lang, { day: "numeric", month: "numeric" });
+    const fmt = (date) => date.toLocaleTimeString(lang, {
+      hour: "numeric", minute: "2-digit", hourCycle: lang === "de" ? "h23" : "h12",
+    });
+    const date = earlier.toLocaleDateString(lang, {
+      day: "numeric", month: "numeric", year: "numeric",
+    });
     const aged = new Date(now - 500000000);
-    const agedDate = aged.toLocaleDateString(lang, { day: "numeric", month: "numeric" });
+    const agedDate = aged.toLocaleDateString(lang, {
+      day: "numeric", month: "numeric", year: "numeric",
+    });
     assert.deepEqual(rows(times).map((row) => row.children[0].children[2].textContent), [
       `${agedDate} ${fmt(aged)}`,
       `${lang === "de" ? "gestern" : "yesterday"} ${fmt(yesterday)}`,
@@ -184,6 +190,66 @@ async function main() {
       `${lang === "de" ? "gestern" : "yesterday"} ${fmt(yesterday)}`,
     ].map((value) => lang === "de" && value === "unknown" ? "unbekannt" : value));
   }
+
+  const matrixDate = new Date("2025-03-28T13:05:00Z");
+  Date.now = () => Date.parse("2025-03-31T12:00:00Z");
+  const defaultDate = new Intl.DateTimeFormat(undefined, {
+    year: "numeric", month: "numeric", day: "numeric", timeZone: "UTC",
+  }).format(matrixDate);
+  const system12 = new Date("January 1, 2023 22:00:00").toLocaleString().includes("10");
+  for (const language of ["de", "en"]) {
+    const dateExpected = language === "de"
+      ? { language: "28.3.2025", system: defaultDate, DMY: "28.3.2025",
+        MDY: "3.28.2025", YMD: "2025.3.28" }
+      : { language: "3/28/2025", system: defaultDate, DMY: "28/3/2025",
+        MDY: "3/28/2025", YMD: "2025/3/28" };
+    const timeExpected = {
+      language: language === "de" ? "13:05" : "1:05 PM",
+      system: system12 ? "1:05 PM" : "13:05",
+      "12": "1:05 PM", "24": "13:05",
+    };
+    const card = setup([{ epoch_s: matrixDate.getTime() / 1000 }], language);
+    for (const dateFormat of Object.keys(dateExpected)) {
+      for (const timeFormat of Object.keys(timeExpected)) {
+        const previous = card.children[0];
+        card.hass = { ...card._hass, config: { time_zone: "UTC" }, locale: {
+          language, date_format: dateFormat, time_format: timeFormat, time_zone: "server",
+        } };
+        assert.notEqual(card.children[0], previous);
+        assert.equal(rows(card)[0].children[0].children[2].textContent,
+          `${dateExpected[dateFormat]} ${timeExpected[timeFormat]}`);
+      }
+    }
+  }
+  const bulgarian = setup([{ epoch_s: matrixDate.getTime() / 1000 }]);
+  bulgarian.hass = { ...bulgarian._hass, config: { time_zone: "UTC" }, locale: {
+    language: "bg", date_format: "YMD", time_format: "24", time_zone: "server",
+  } };
+  assert.equal(rows(bulgarian)[0].children[0].children[2].textContent,
+    "2025.03.28 13:05");
+  bulgarian.hass = { ...bulgarian._hass, locale: {
+    ...bulgarian._hass.locale, date_format: "DMY",
+  } };
+  assert.equal(rows(bulgarian)[0].children[0].children[2].textContent,
+    "28.03.2025\u202f\u0433. 13:05");
+  Date.now = () => Date.parse("2025-03-31T00:30:00Z");
+  const zoned = setup([{ epoch_s: Date.parse("2025-03-30T23:30:00Z") / 1000 }]);
+  zoned.hass = { ...zoned._hass, config: { time_zone: "America/Los_Angeles" },
+    locale: { language: "en", time_format: "24", time_zone: "server" } };
+  assert.equal(rows(zoned)[0].children[0].children[2].textContent, "today 16:30");
+  const beforeZoneChange = zoned.children[0];
+  zoned.hass = { ...zoned._hass, config: { time_zone: "Europe/Berlin" } };
+  assert.notEqual(zoned.children[0], beforeZoneChange);
+  assert.equal(rows(zoned)[0].children[0].children[2].textContent, "today 01:30");
+  zoned.hass = { ...zoned._hass, config: { time_zone: "UTC" } };
+  assert.equal(rows(zoned)[0].children[0].children[2].textContent, "yesterday 23:30");
+  zoned.hass = { ...zoned._hass, locale: { ...zoned._hass.locale, time_zone: "local" } };
+  const localTime = new Intl.DateTimeFormat("en", {
+    hour: "numeric", minute: "2-digit", hourCycle: "h23",
+  }).format(new Date("2025-03-30T23:30:00Z"));
+  const localDay = new Date("2025-03-30T23:30:00Z").toDateString() ===
+    new Date("2025-03-31T00:30:00Z").toDateString() ? "today" : "yesterday";
+  assert.equal(rows(zoned)[0].children[0].children[2].textContent, `${localDay} ${localTime}`);
   Date.now = realNow;
 
   const actions = [];
