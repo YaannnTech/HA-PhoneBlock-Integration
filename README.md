@@ -10,6 +10,21 @@ them to the Whitelist.
   <img src="docs/card-dark.png" alt="PhoneBlock Recent Calls card" width="480">
 </picture>
 
+## Contents
+
+**Overview:** [Background](#background) |
+[Why a card?](#why-a-card-next-to-the-phoneblock-web-ui) |
+[How the pieces fit together](#how-the-pieces-fit-together) |
+[What it does](#what-it-does) | [Requirements](#requirements)
+
+**Setup:** [Getting started](#getting-started)
+
+**Reference:** [Entities](#entities) | [The card](#the-card) |
+[Actions](#actions) | [Notification blueprint](#notification-blueprint) |
+[Diagnostics](#diagnostics) | [Repairs](#repairs) |
+[Troubleshooting](#troubleshooting) | [Security](#security) |
+[Roadmap](#roadmap) | [License](#license)
+
 ## Background
 
 [PhoneBlock](https://phoneblock.net) by
