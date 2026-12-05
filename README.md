@@ -1,36 +1,69 @@
-# PhoneBlock for Home Assistant
+# PhoneBlock Dongle Integration for Home Assistant
 
-This custom integration displays recent calls from a PhoneBlock dongle or
-the PhoneBlock Home Assistant app. The bundled card can report spam and
-mark a blocked number as not spam.
+A custom Home Assistant integration and dashboard card for use with the PhoneBlock
+dongle or the PhoneBlock Home Assistant app.
+
+<picture>
+  <source media="(prefers-color-scheme&#58; dark)" srcset="docs/card-dark.png">
+  <img src="docs/card-light.png" alt="PhoneBlock Recent Calls card" width="480">
+</picture>
+
+The screenshots use made-up demo data.
+
+PhoneBlock is a separate community project by YaannnTech that uses the dongle's
+local API.
+
+## What it does
+
+- Shows recent calls in a Home Assistant sensor and the bundled dashboard card.
+- Offers Spam and Whitelist actions in the card and as Home Assistant services.
+- Works with the PhoneBlock Home Assistant app or a dongle on the network.
+- Connects to the local API only and does not contact phoneblock.net.
+- PhoneBlock: [PhoneBlock](https://phoneblock.net)
+- Dongle project: [PhoneBlock](https://github.com/haumacher/phoneblock)
+- Home Assistant app "PhoneBlock": [HA-Apps](https://github.com/YaannnTech/HA-Apps)
 
 ## Requirements
 
-- Home Assistant 2025.1.4 or newer.
-- Tested with Home Assistant 2025.1.4 and 2026.10.4.
-- Also tested live with Home Assistant 2026.11.3 and the PhoneBlock app 2.0.2.2.
-- The PhoneBlock Home Assistant app 2.0.2.2 or newer, or a network dongle
-  with access protection disabled in its web UI.
+- Home Assistant 2025.1.4 or newer. Tested with 2025.1.4 and 2026.10.4, and
+  live with 2026.11.3 and the PhoneBlock app 2.0.2.2.
+- The PhoneBlock Home Assistant app 2.0.2.2 or newer, or a network dongle with
+  access protection turned off in its web UI.
 - A PhoneBlock account linked on the dongle for rating actions.
 
-## Installation and setup
+## Installation
 
-1. Add `YaannnTech/HA-PhoneBlock-Integration` as an integration custom
-   repository in HACS, then install PhoneBlock and restart Home Assistant.
-2. Add the PhoneBlock integration in Settings > Devices & services.
-3. Select the Home Assistant app or enter the dongle host and optional port.
-   The integration obtains the app port from the Supervisor on each setup.
+### HACS
 
-After setup, select Settings > Devices & services > PhoneBlock > Configure
-to set **Number of calls** from 5 to 100 (default: 20). Changing it reloads
-the integration entry. The sensor fetches and exposes at most that many
-recent calls.
+Add `YaannnTech/HA-PhoneBlock-Integration` as a custom repository in HACS and
+select the `Integration` category. Install PhoneBlock, then restart Home Assistant.
 
-## Recent calls card
+### Manual
 
-Add the card from the card picker ("PhoneBlock Recent Calls") and set it
-up in the visual editor, or add a manual card and replace the example
-entity ID:
+Copy `custom_components/phoneblock` into `config/custom_components/phoneblock`,
+then restart Home Assistant.
+
+## Setup
+
+Go to Settings > Devices & services > Add integration and select `PhoneBlock`.
+
+Choose `Home Assistant app` to find the app automatically through the
+Supervisor, or choose `Device on the network` and enter the
+`Host or IP address, optionally with port`.
+
+After setup, open the PhoneBlock integration and select `Configure` to change
+`Number of calls`.
+
+## Options
+
+| Option | Range | Default | Description |
+| --- | --- | --- | --- |
+| Number of calls | 5-100 | 20 | Maximum recent calls fetched by the sensor. |
+
+## The card
+
+Add `PhoneBlock Recent Calls` from the card picker and configure it with the
+visual editor, or add it manually with YAML:
 
 ```yaml
 type: custom:phoneblock-calls-card
@@ -42,51 +75,84 @@ title: PhoneBlock
 test_mode: false
 ```
 
-`entity` is required. `max_rows` is a positive integer limiting rendered
-calls (default: 10), up to the number exposed by the sensor. `visible_rows`
-is an optional positive integer that sizes the scrolling area to the first
-rows' rendered heights. Omit it to display rows without a scroll area.
-`hide_title` defaults to `false`; set it to `true` to hide the heading.
-`title` overrides the heading text. Set `test_mode: true` to try the
-confirmation dialog without sending a rating. Confirming or cancelling
-shows a test-mode notification. Rating buttons still require a linked
-PhoneBlock account.
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `entity` | Entity | Required | PhoneBlock calls sensor to display. |
+| `title` | String | `PhoneBlock: Recent Calls` | Card title. |
+| `hide_title` | Boolean | `false` | Hide the title when true. |
+| `max_rows` | Integer | `10` | Maximum number of calls displayed. |
+| `visible_rows` | Integer | Unset | Rows shown before scrolling. |
+| `test_mode` | Boolean | `false` | Try confirmation without sending ratings. |
 
-The sensor exposes the total number of listed calls and up to the configured
-number of recent calls. Call details are excluded from the Home Assistant
-recorder.
-Where possible, numbers are shown in international format using the dongle's
-country prefix or the Home Assistant country as a fallback, and actions use
-the number as the dongle reported it. Each row shows the contact name when
-available, or a colored verdict otherwise, followed by the time and formatted
-number on a second line. A green check marks a contact, a red cross marks
-a spam verdict, and an orange question mark marks an unknown verdict. The
-action button appears where available; there are no verdict badges. Dates and
-times follow the user's Home Assistant profile format and time zone settings, with
-two-digit days, months, hours and minutes (for example, "01.12. 05:15"). Recent
-calls use today or yesterday; other dates omit the year when it is the current
-year.
+Each row shows a status symbol (check, cross, or question mark), followed by
+the caller name when available or the dongle's verdict, with the time and
+number. Numbers use international formatting when possible, using the dongle's
+dial prefix or the Home Assistant country as a fallback.
+
+When rating actions are available, spam rows can show `Whitelist`, and unknown,
+suspect, or error rows can show `Spam`. Contact rows do not have an action button.
+Selecting an action opens a confirmation dialog with `Cancel` focused by default.
+
+With `test_mode: true`, the card exercises the confirmation dialog without
+sending a rating. Dates and times follow the Home Assistant profile settings,
+with two-digit date and time components. Today and yesterday use localized labels.
 
 ## Actions
 
-The `phoneblock.report_spam` and `phoneblock.mark_not_spam` services accept
-`number` and an optional `config_entry_id`. The entry ID is required if
-there is not exactly one active entry. Marking a number as not spam adds it
-to the personal whitelist and replaces a previous personal spam rating.
-The card asks for confirmation in a dialog, with Cancel focused by default.
+The `phoneblock.report_spam` and `phoneblock.mark_not_spam` services accept a
+required `number` and an optional `config_entry_id`. Specify the entry ID when
+more than one PhoneBlock entry is active. The action sends the number as the
+dongle reported it.
+
+Example script with a number field:
+
+```yaml
+report_phoneblock_spam:
+  alias: Report a caller to PhoneBlock
+  fields:
+    number:
+      name: Number
+      required: true
+      selector:
+        text:
+  sequence:
+    - service: phoneblock.report_spam
+      data:
+        number: "{{ number }}"
+  mode: single
+```
+
+## Troubleshooting
+
+- `Turn off access protection in the dongle web UI.` Switch it off in the
+  dongle web UI.
+- `Update the PhoneBlock app to 2.0.2.2 or newer.` Update the app.
+- `The PhoneBlock app was not found.` Check that it is installed and available
+  through the Supervisor.
+- `The dongle refused the network client.` The device returned HTTP 403.
+- `Cannot connect to PhoneBlock.` Check the device connection.
+- `Cannot connect to PhoneBlock or the Supervisor.` Check Supervisor access.
+- The card shows an old version. Reload the integration and browser page.
 
 ## Security
 
-The integration only contacts the local dongle or app API. A network
-dongle with access protection disabled accepts local API requests from
-clients that can reach it, including rating requests. Restrict access to
-trusted networks and Home Assistant users. For the app, software on the
-Home Assistant host can call the four documented local API endpoints
-without Ingress authentication. Call details are visible to Home Assistant
-users who can read the sensor.
+The integration calls the local dongle or app API, not phoneblock.net. With
+access protection turned off, the dongle accepts local API requests from
+clients that can reach it, including rating requests. Restrict network access
+to trusted devices and Home Assistant access to trusted users.
+
+Software on the Home Assistant host can call the app's four local API endpoints
+without Ingress authentication. Recent call details are exposed as sensor
+attributes to Home Assistant users who can read the sensor.
 
 ## Roadmap
 
 - Status sensors and events.
 - Diagnostics and additional device information.
-- Call counters as long-term statistics (the dongle resets its counters on restart).
+- Call counters as long-term statistics. The dongle resets its counters on restart.
+
+## License
+
+This repository is licensed under the MIT License. See [LICENSE](LICENSE).
+PhoneBlock firmware is GPL-3.0, and no firmware code is included in this
+repository.
