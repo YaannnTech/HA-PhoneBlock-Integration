@@ -28,8 +28,8 @@ project by YaannnTech that builds on the dongle's local API.
 ## Requirements
 
 - Home Assistant 2025.1.4 or newer.
-- The PhoneBlock Home Assistant app (2.0.2.2 or newer), or a PhoneBlock dongle
-  on the network with access protection turned off.
+- The [PhoneBlock Home Assistant app][ha-app] (2.0.2.2 or newer), or a
+  [PhoneBlock dongle][dongle] on the network with access protection turned off.
 - A PhoneBlock account linked on the dongle for rating actions.
 
 ## Installation
@@ -159,3 +159,6 @@ attributes to Home Assistant users who can read the sensor.
 This repository is licensed under the MIT License. See [LICENSE](LICENSE).
 PhoneBlock firmware is GPL-3.0, and no firmware code is included in this
 repository.
+
+[ha-app]: https://github.com/YaannnTech/HA-Apps/tree/main/phoneblock_dongle
+[dongle]: https://phoneblock.net/phoneblock/dongle
