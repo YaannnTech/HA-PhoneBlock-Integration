@@ -32,7 +32,40 @@
   "selector": {
     "kind": {"options": {"app": "Home Assistant App", "device": "Ger\u00e4t im Netzwerk"}}
   },
-  "entity": {"sensor": {"calls": {"name": "Anrufe"}}},
+  "entity": {
+    "sensor": {
+      "calls": {"name": "Anrufe"},
+      "total_calls": {"name": "Anrufe (gesamt)"},
+      "spam_blocked": {"name": "Spam geblockt (gesamt)"},
+      "legitimate_calls": {"name": "Legitim (gesamt)"},
+      "call_errors": {"name": "Fehler (gesamt)"},
+      "total_calls_session": {"name": "Anrufe (Sitzung)"},
+      "spam_blocked_session": {"name": "Spam geblockt (Sitzung)"},
+      "legitimate_calls_session": {"name": "Legitim (Sitzung)"},
+      "call_errors_session": {"name": "Fehler (Sitzung)"},
+      "last_call": {"name": "Letzter Anruf"},
+      "community_blocklist_size": {"name": "Community-Blockliste"},
+      "personal_blocklist_size": {"name": "Pers\u00f6nliche Blockliste"},
+      "last_blocklist_check": {"name": "Letzte Blocklisten-Pr\u00fcfung"}
+    },
+    "binary_sensor": {
+      "sip_registration": {"name": "SIP-Registrierung"},
+      "account": {"name": "Konto"},
+      "blocklist_update": {"name": "Blocklisten-Aktualisierung"}
+    }
+  },
+  "issues": {
+    "sip_not_registered": {
+      "title": "SIP-Registrierung nicht verf\u00fcgbar",
+      "description":
+        "{name} ist nicht beim SIP-Server registriert. SIP-Einstellungen im Dongle pr\u00fcfen."
+    },
+    "account_problem": {
+      "title": "Problem mit dem PhoneBlock-Konto",
+      "description":
+        "{name} hat kein g\u00fcltiges Konto. Spam und Whitelist brauchen eins. Im Dongle verkn\u00fcpfen."
+    }
+  },
   "exceptions": {
     "access_protection": {"message": "Den Zugangsschutz in der Dongle-Weboberfl\u00e4che ausschalten."},
     "app_too_old": {"message": "Aktualisiere die PhoneBlock-App auf 2.0.2.2 oder neuer."},

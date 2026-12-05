@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+- Adds persistent all-time call counters computed from the call list and
+  diagnostic session counters from the PhoneBlock web UI.
+- Adds a Last call sensor for automations and redacted diagnostics.
+- Adds SIP, account and blocklist status entities and firmware version
+  information.
+- Adds Repairs warnings for persistent SIP registration and account problems.
+- Reads the dongle status every 60 seconds instead of every 10 minutes.
+- Ships the PhoneBlock icon for the integration and device pages.
+
 ## 0.1.0 (unreleased)
 
 - Adds a local PhoneBlock call sensor and bundled dashboard card.

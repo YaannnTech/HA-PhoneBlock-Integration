@@ -32,7 +32,40 @@
   "selector": {
     "kind": {"options": {"app": "Home Assistant app", "device": "Device on the network"}}
   },
-  "entity": {"sensor": {"calls": {"name": "Calls"}}},
+  "entity": {
+    "sensor": {
+      "calls": {"name": "Calls"},
+      "total_calls": {"name": "Calls (all time)"},
+      "spam_blocked": {"name": "Spam blocked (all time)"},
+      "legitimate_calls": {"name": "Legitimate (all time)"},
+      "call_errors": {"name": "Errors (all time)"},
+      "total_calls_session": {"name": "Calls (session)"},
+      "spam_blocked_session": {"name": "Spam blocked (session)"},
+      "legitimate_calls_session": {"name": "Legitimate (session)"},
+      "call_errors_session": {"name": "Errors (session)"},
+      "last_call": {"name": "Last call"},
+      "community_blocklist_size": {"name": "Community blocklist"},
+      "personal_blocklist_size": {"name": "Personal blocklist"},
+      "last_blocklist_check": {"name": "Last blocklist check"}
+    },
+    "binary_sensor": {
+      "sip_registration": {"name": "SIP registration"},
+      "account": {"name": "Account"},
+      "blocklist_update": {"name": "Blocklist update"}
+    }
+  },
+  "issues": {
+    "sip_not_registered": {
+      "title": "SIP registration unavailable",
+      "description":
+        "{name} is not registered with its SIP server. Check the dongle web UI and SIP connection."
+    },
+    "account_problem": {
+      "title": "PhoneBlock account problem",
+      "description":
+        "{name} has no working account. Spam and Whitelist need one. Link it in the dongle web UI."
+    }
+  },
   "exceptions": {
     "access_protection": {"message": "Turn off access protection in the dongle web UI."},
     "app_too_old": {"message": "Update the PhoneBlock app to 2.0.2.2 or newer."},
