@@ -40,7 +40,7 @@
       "call_errors": {"name": "Call errors"},
       "community_blocklist_size": {"name": "Community blocklist"},
       "personal_blocklist_size": {"name": "Personal blocklist"},
-      "last_blocklist_update": {"name": "Last blocklist update"}
+      "last_blocklist_check": {"name": "Last blocklist check"}
     },
     "binary_sensor": {
       "sip_registration": {"name": "SIP registration"},
@@ -52,12 +52,12 @@
     "sip_not_registered": {
       "title": "SIP registration unavailable",
       "description":
-        "The dongle is not registered with its SIP server. Check the dongle web UI and SIP connection."
+        "{name} is not registered with its SIP server. Check the dongle web UI and SIP connection."
     },
     "account_problem": {
       "title": "PhoneBlock account problem",
       "description":
-        "No working account on the dongle. Spam and Whitelist need one. Link it in the dongle web UI."
+        "{name} has no working account. Spam and Whitelist need one. Link it in the dongle web UI."
     }
   },
   "exceptions": {

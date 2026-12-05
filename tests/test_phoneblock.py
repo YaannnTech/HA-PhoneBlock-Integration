@@ -860,10 +860,10 @@ async def test_status_entities_and_firmware(hass, entry, api_mock):
             "call_errors",
             "community_blocklist_size",
             "personal_blocklist_size",
-            "last_blocklist_update",
+            "last_blocklist_check",
         )
     }
-    assert [states[key].state for key in states if key != "last_blocklist_update"] == [
+    assert [states[key].state for key in states if key != "last_blocklist_check"] == [
         "0",
         "1",
         "0",
@@ -871,18 +871,18 @@ async def test_status_entities_and_firmware(hass, entry, api_mock):
         "18",
     ]
     expected = datetime.fromtimestamp((1796489473 - 55978) // 60 * 60, UTC)
-    assert datetime.fromisoformat(states["last_blocklist_update"].state) == expected
+    assert datetime.fromisoformat(states["last_blocklist_check"].state) == expected
     for key in ("spam_blocked", "legitimate_calls", "call_errors"):
         assert states[key].attributes["state_class"] == "total_increasing"
         assert "unit_of_measurement" not in states[key].attributes
     for key in ("community_blocklist_size", "personal_blocklist_size"):
         assert states[key].attributes["state_class"] == "measurement"
-    assert states["last_blocklist_update"].attributes["device_class"] == "timestamp"
+    assert states["last_blocklist_check"].attributes["device_class"] == "timestamp"
     entity_registry = er.async_get(hass)
     for key in (
         "community_blocklist_size",
         "personal_blocklist_size",
-        "last_blocklist_update",
+        "last_blocklist_check",
     ):
         entity_id = entity_registry.async_get_entity_id(
             "sensor", DOMAIN, f"{entry.entry_id}_{key}"
@@ -944,16 +944,16 @@ async def test_blocklist_timestamp_precision_and_overflow(hass, entry, api_mock)
     """Round timestamps down to a minute and reject out-of-range values."""
     assert await hass.config_entries.async_setup(entry.entry_id)
     coordinator = entry.runtime_data
-    before = _entity_state(hass, entry, "sensor", "last_blocklist_update").state
+    before = _entity_state(hass, entry, "sensor", "last_blocklist_check").state
     status = deepcopy(STATUS)
     status["time"]["epoch_s"] += 1
     coordinator.client.status = AsyncMock(return_value=status)
     await coordinator.async_refresh()
-    assert _entity_state(hass, entry, "sensor", "last_blocklist_update").state == before
+    assert _entity_state(hass, entry, "sensor", "last_blocklist_check").state == before
     status["time"]["epoch_s"] = 10**30
     await coordinator.async_refresh()
     assert (
-        _entity_state(hass, entry, "sensor", "last_blocklist_update").state == "unknown"
+        _entity_state(hass, entry, "sensor", "last_blocklist_check").state == "unknown"
     )
 
 
@@ -996,7 +996,7 @@ async def test_invalid_status_fields(hass, entry, api_mock, status):
     entry.runtime_data.client.status = AsyncMock(return_value=status)
     await entry.runtime_data.async_refresh()
     assert (
-        _entity_state(hass, entry, "sensor", "last_blocklist_update").state == "unknown"
+        _entity_state(hass, entry, "sensor", "last_blocklist_check").state == "unknown"
     )
     if "counters" not in status or status["counters"] != STATUS["counters"]:
         for key in (
@@ -1011,10 +1011,12 @@ async def test_invalid_status_fields(hass, entry, api_mock, status):
             assert _entity_state(hass, entry, "binary_sensor", key).state == "unknown"
 
 
-async def test_repairs_consecutive_polls_and_unload(hass, entry, api_mock):
-    """Create issues after two bad polls, preserve on failure, and clear them."""
+async def test_repairs_after_delay_and_unload(hass, entry, api_mock):
+    """Create issues after two minutes of bad polls, keep them on failure, clear."""
     assert await hass.config_entries.async_setup(entry.entry_id)
     coordinator = entry.runtime_data
+    clock = [1000.0]
+    coordinator._clock = lambda: clock[0]
     registry = ir.async_get(hass)
     bad = deepcopy(STATUS)
     bad["sip"]["registered"] = False
@@ -1025,26 +1027,37 @@ async def test_repairs_consecutive_polls_and_unload(hass, entry, api_mock):
         return registry.async_get_issue(DOMAIN, f"{key}_{entry.entry_id}")
 
     await coordinator.async_refresh()
+    clock[0] += 5
+    await coordinator.async_refresh()
     assert issue("sip_not_registered") is None
     assert issue("account_problem") is None
+    clock[0] += 60
     coordinator.client.status.side_effect = PhoneBlockError("cannot_connect")
     await coordinator.async_refresh()
     assert issue("sip_not_registered") is None
     coordinator.client.status.side_effect = None
+    clock[0] += 60
     await coordinator.async_refresh()
-    assert issue("sip_not_registered") is not None
+    sip_issue = issue("sip_not_registered")
+    assert sip_issue is not None
+    assert sip_issue.translation_placeholders == {"name": entry.title}
     assert issue("account_problem") is not None
     assert (
         _entity_state(hass, entry, "binary_sensor", "sip_registration").state == "off"
     )
     assert _entity_state(hass, entry, "binary_sensor", "account").state == "on"
 
+    coordinator.client.status.side_effect = PhoneBlockError("cannot_connect")
+    await coordinator.async_refresh()
+    assert issue("sip_not_registered") is not None
+    coordinator.client.status.side_effect = None
     coordinator.client.status.return_value = STATUS
     await coordinator.async_refresh()
     assert issue("sip_not_registered") is None
     assert issue("account_problem") is None
     coordinator.client.status.return_value = bad
     await coordinator.async_refresh()
+    clock[0] += 120
     await coordinator.async_refresh()
     assert issue("sip_not_registered") is not None
     assert issue("account_problem") is not None
@@ -1053,10 +1066,12 @@ async def test_repairs_consecutive_polls_and_unload(hass, entry, api_mock):
     assert issue("account_problem") is None
 
 
-async def test_repairs_unknown_breaks_bad_sequence(hass, entry, api_mock):
-    """Unknown values interrupt consecutive bad polls without clearing issues."""
+async def test_repairs_unknown_restarts_delay(hass, entry, api_mock):
+    """Unknown values restart the delay without clearing issues."""
     assert await hass.config_entries.async_setup(entry.entry_id)
     coordinator = entry.runtime_data
+    clock = [1000.0]
+    coordinator._clock = lambda: clock[0]
     registry = ir.async_get(hass)
     bad = deepcopy(STATUS)
     bad["sip"]["registered"] = False
@@ -1064,9 +1079,12 @@ async def test_repairs_unknown_breaks_bad_sequence(hass, entry, api_mock):
     coordinator.client.status = AsyncMock(side_effect=[bad, {}, bad, bad, {}])
     for _ in range(3):
         await coordinator.async_refresh()
+        clock[0] += 100
     for key in ("sip_not_registered", "account_problem"):
         assert registry.async_get_issue(DOMAIN, f"{key}_{entry.entry_id}") is None
+    clock[0] += 30
     await coordinator.async_refresh()
+    clock[0] += 100
     await coordinator.async_refresh()
     for key in ("sip_not_registered", "account_problem"):
         assert registry.async_get_issue(DOMAIN, f"{key}_{entry.entry_id}") is not None

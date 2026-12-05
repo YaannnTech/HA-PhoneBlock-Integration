@@ -40,7 +40,7 @@
       "call_errors": {"name": "Anruffehler"},
       "community_blocklist_size": {"name": "Community-Blockliste"},
       "personal_blocklist_size": {"name": "Pers\u00f6nliche Blockliste"},
-      "last_blocklist_update": {"name": "Letzte Blocklisten-Aktualisierung"}
+      "last_blocklist_check": {"name": "Letzte Blocklisten-Pr\u00fcfung"}
     },
     "binary_sensor": {
       "sip_registration": {"name": "SIP-Registrierung"},
@@ -52,12 +52,12 @@
     "sip_not_registered": {
       "title": "SIP-Registrierung nicht verf\u00fcgbar",
       "description":
-        "Der Dongle ist nicht beim SIP-Server registriert. SIP-Einstellungen im Dongle pr\u00fcfen."
+        "{name} ist nicht beim SIP-Server registriert. SIP-Einstellungen im Dongle pr\u00fcfen."
     },
     "account_problem": {
       "title": "Problem mit dem PhoneBlock-Konto",
       "description":
-        "Kein g\u00fcltiges Konto am Dongle. Spam und Whitelist brauchen eins. Im Dongle verkn\u00fcpfen."
+        "{name} hat kein g\u00fcltiges Konto. Spam und Whitelist brauchen eins. Im Dongle verkn\u00fcpfen."
     }
   },
   "exceptions": {

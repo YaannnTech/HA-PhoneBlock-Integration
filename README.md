@@ -88,19 +88,20 @@ Choose `Home Assistant app` to find the app automatically, or choose
 | Call errors | Sensor | Call errors counted by the dongle. |
 | Community blocklist | Sensor | Number of entries in the community blocklist. |
 | Personal blocklist | Sensor | Number of entries in the personal blocklist. |
-| Last blocklist update | Timestamp sensor | Time of the last blocklist update. |
+| Last blocklist check | Timestamp sensor | Time of the last blocklist sync attempt. |
 | SIP registration | Binary sensor | On while registered with the router. |
 | PhoneBlock account | Binary sensor | On when no account is linked or it is rejected. |
 | Blocklist update | Binary sensor | On when the last blocklist update failed. |
 
 The call counters come from the dongle and reset when it restarts. Home Assistant
-long-term statistics keep counting across resets.
+long-term statistics keep counting across resets. Calls counted in the minute
+before a restart can be missing, because the integration polls every 60 seconds.
 
 ## Repairs
 
 Home Assistant raises a warning if SIP registration or the PhoneBlock account
-has a problem for two status polls in a row (about two minutes). The warning
-clears on recovery.
+has a problem in successful status polls for at least two minutes. The warning
+clears on recovery and names the affected entry.
 Rating actions need an account linked in the dongle web UI.
 
 ## The card

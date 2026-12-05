@@ -29,6 +29,9 @@ CALL_FIELDS = (
 )
 _LOGGER = logging.getLogger(__name__)
 FULL_REFRESH_SECONDS = 900
+# A problem must last this long across successful status polls before Repairs
+# shows it, so a short drop or two quick polls after an action do not count.
+ISSUE_DELAY_SECONDS = 120
 
 
 def _section(data: dict[str, Any], key: str) -> dict[str, Any]:
@@ -128,7 +131,11 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.client = client
         self._status: dict[str, Any] | None = None
         self._entry_id = entry.entry_id
-        self._bad_polls = {"sip_not_registered": 0, "account_problem": 0}
+        self._bad_since: dict[str, float | None] = {
+            "sip_not_registered": None,
+            "account_problem": None,
+        }
+        self._clock = time.monotonic
         self._status_generation = 0
         self._fetched_generation = -1
         self._last_seq: Any = None
@@ -247,8 +254,11 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         for key, problem in conditions.items():
             issue_id = f"{key}_{self._entry_id}"
             if problem is True:
-                self._bad_polls[key] += 1
-                if self._bad_polls[key] >= 2:
+                now = self._clock()
+                since = self._bad_since[key]
+                if since is None:
+                    self._bad_since[key] = since = now
+                if now - since >= ISSUE_DELAY_SECONDS:
                     ir.async_create_issue(
                         self.hass,
                         DOMAIN,
@@ -256,9 +266,10 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         is_fixable=False,
                         severity=ir.IssueSeverity.WARNING,
                         translation_key=key,
+                        translation_placeholders={"name": self.config_entry.title},
                     )
             else:
-                self._bad_polls[key] = 0
+                self._bad_since[key] = None
                 if problem is False:
                     ir.async_delete_issue(self.hass, DOMAIN, issue_id)
 

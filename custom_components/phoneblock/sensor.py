@@ -30,7 +30,7 @@ async def async_setup_entry(
                 ("call_errors", "counters", "errors"),
                 ("community_blocklist_size", "blocklist", "community_size"),
                 ("personal_blocklist_size", "blocklist", "personal_size"),
-                ("last_blocklist_update", "blocklist", "last_update"),
+                ("last_blocklist_check", "blocklist", "last_update"),
             )
         ]
     )
@@ -85,7 +85,7 @@ class StatusSensor(PhoneBlockEntity, SensorEntity):
             self._attr_state_class = SensorStateClass.TOTAL_INCREASING
         else:
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
-            if key == "last_blocklist_update":
+            if key == "last_blocklist_check":
                 self._attr_device_class = SensorDeviceClass.TIMESTAMP
             else:
                 self._attr_state_class = SensorStateClass.MEASUREMENT
