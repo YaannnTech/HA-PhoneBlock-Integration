@@ -104,6 +104,8 @@ class PhoneBlockCallsCard extends HTMLElement {
         white-space: nowrap; }
       .name.contact::after { content: " \\2713"; color: var(--success-color); }
       .name.spam { color: var(--error-color); }
+      .name.spam::after { content: " \\2717"; }
+      .name.unknown::after { content: " ?"; color: var(--warning-color); }
       .name.legitimate { color: var(--success-color); }
       .name.secondary, .details { color: var(--secondary-text-color); }
       .details { font-size: .85em; overflow: hidden; text-overflow: ellipsis;
@@ -164,8 +166,10 @@ class PhoneBlockCallsCard extends HTMLElement {
         const verdictColor = ["spam", "spam_list", "blacklist", "name_pattern", "suspect"]
           .includes(call.assessment) ? "spam"
           : call.assessment === "legitimate" ? "legitimate" : "secondary";
-        name.className = contactName ? "name contact" : `name ${verdictColor}`;
-        name.textContent = contactName || this.verdict(call, text);
+        const verdictText = this.verdict(call, text);
+        const unknown = verdictText === text.unknown ? " unknown" : "";
+        name.className = contactName ? "name contact" : `name ${verdictColor}${unknown}`;
+        name.textContent = contactName || verdictText;
         const details = document.createElement("div");
         details.className = "details";
         const when = document.createElement("span");

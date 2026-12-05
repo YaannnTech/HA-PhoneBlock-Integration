@@ -138,7 +138,10 @@ async function main() {
     }
     assert.equal(primary(rows(card)[9]).className, "name legitimate");
     for (const index of [10, 11, 12, 13]) {
-      assert.equal(primary(rows(card)[index]).className, "name secondary");
+      const row = rows(card)[index];
+      const unknown = primary(row).textContent === (language === "de" ? "unbekannt" : "unknown");
+      assert.equal(primary(row).className,
+        unknown ? "name secondary unknown" : "name secondary");
     }
     assert.equal(find(card, (item) => item.className?.includes("badge")).length, 0);
     assert.match(card.children[0].children[0].textContent, /var\(--error-color\)/);
