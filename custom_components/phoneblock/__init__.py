@@ -44,8 +44,8 @@ CARD_URL_KEY = f"{DOMAIN}_card_url"
 async def _async_register_card(hass: HomeAssistant) -> None:
     """Load the card under a URL that changes with its content.
 
-    Runs at startup and on every entry setup, so reloading the integration
-    is enough for browsers to fetch a changed card file.
+    Runs at startup and on every entry setup. Reloading the integration
+    changes the URL in newly served pages; open browsers need a page reload.
     """
     card_hash = await hass.async_add_executor_job(
         lambda: hashlib.sha256(CARD_PATH.read_bytes()).hexdigest()

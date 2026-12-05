@@ -582,14 +582,11 @@ async def test_concurrent_status_fetches_are_ordered(hass, entry):
     """Prevent a slow older response from overwriting newer action status."""
     first_started = asyncio.Event()
     release_first = asyncio.Event()
-    second_calls = asyncio.Event()
     client = SimpleNamespace(calls=AsyncMock(), status=AsyncMock())
     coordinator = PhoneBlockCoordinator(hass, entry, client)
 
     async def calls(limit):
         assert limit == 20
-        if client.calls.await_count == 2:
-            second_calls.set()
         return {"total": 0, "calls": []}
 
     async def status():
@@ -607,7 +604,8 @@ async def test_concurrent_status_fetches_are_ordered(hass, entry):
         await asyncio.wait_for(first_started.wait(), 2)
         coordinator.invalidate_status()
         second = asyncio.create_task(coordinator._async_update_data())
-        await asyncio.wait_for(second_calls.wait(), 2)
+        await asyncio.sleep(0)
+        assert client.calls.await_count == 1
         assert client.status.await_count == 1
         release_first.set()
         first_data, second_data = await asyncio.wait_for(
@@ -618,6 +616,45 @@ async def test_concurrent_status_fetches_are_ordered(hass, entry):
         assert coordinator._status["token_set"] is True
     finally:
         release_first.set()
+        for task in (first, second):
+            if task and not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_concurrent_refreshes_fetch_calls_in_order(hass, entry):
+    """Do not publish an older call list after a post-action refresh."""
+    started = asyncio.Event()
+    release = asyncio.Event()
+    client = SimpleNamespace(calls=AsyncMock(), status=AsyncMock(return_value=STATUS))
+    coordinator = PhoneBlockCoordinator(hass, entry, client)
+    published = []
+
+    async def calls(_limit):
+        if client.calls.await_count == 1:
+            started.set()
+            await release.wait()
+            return {"total": 1, "calls": [{"number": "111"}]}
+        return {"total": 1, "calls": [{"number": "222"}]}
+
+    async def refresh():
+        result = await coordinator._async_update_data()
+        published.append(result["calls"][0]["number"])
+
+    client.calls.side_effect = calls
+    first = asyncio.create_task(refresh())
+    second = None
+    try:
+        await asyncio.wait_for(started.wait(), 2)
+        coordinator.invalidate_status()
+        second = asyncio.create_task(refresh())
+        await asyncio.sleep(0)
+        assert client.calls.await_count == 1
+        release.set()
+        await asyncio.wait_for(asyncio.gather(first, second), 2)
+        assert published == ["111", "222"]
+    finally:
+        release.set()
         for task in (first, second):
             if task and not task.done():
                 task.cancel()

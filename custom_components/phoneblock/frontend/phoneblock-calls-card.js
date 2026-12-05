@@ -8,6 +8,8 @@ class PhoneBlockCallsCard extends HTMLElement {
 
   disconnectedCallback() {
     this._rowObserver?.disconnect();
+    this._timeObserver?.disconnect();
+    document.fonts?.removeEventListener("loadingdone", this._alignTimes);
   }
 
   connectedCallback() {
@@ -108,6 +110,9 @@ class PhoneBlockCallsCard extends HTMLElement {
     this._rendered = true;
     this._rowObserver?.disconnect();
     this._rowObserver = null;
+    this._timeObserver?.disconnect();
+    document.fonts?.removeEventListener("loadingdone", this._alignTimes);
+    this._alignTimes = null;
     const de = this._hass.language.startsWith("de");
     const text = de ? {
       title: "PhoneBlock: Letzte Anrufe", empty: "noch keine Anrufe", unavailable: "Nicht verf\u00fcgbar",
@@ -206,11 +211,16 @@ class PhoneBlockCallsCard extends HTMLElement {
         const numberDisplay = /\d/.test(display) && /^[+0-9 /().\t-]+$/.test(display);
         const displayNumber = call.display_number || call.number || "-";
         const name = document.createElement("div");
-        const contactName = numberDisplay ? "" : display;
-        const verdictColor = ["spam", "spam_list", "blacklist", "name_pattern", "suspect"]
+        const spamMarker = /^[ \t]*spam(?:$|[:\s\-_.])/i.test(display);
+        const contactName = numberDisplay || spamMarker || call.assessment === "name_pattern"
+          ? "" : display;
+        const verdictColor = spamMarker ||
+          ["spam", "spam_list", "blacklist", "name_pattern", "suspect"]
           .includes(call.assessment) ? "spam"
           : call.assessment === "legitimate" ? "legitimate" : "secondary";
-        const verdictText = this.verdict(call, text);
+        const verdictText = spamMarker && !["spam", "spam_list", "blacklist",
+          "name_pattern", "suspect"].includes(call.assessment)
+          ? "SPAM" : this.verdict(call, text);
         const unknown = verdictText === text.unknown ? " unknown" : "";
         name.className = contactName ? "name contact" : `name ${verdictColor}${unknown}`;
         name.textContent = contactName || verdictText;
@@ -229,8 +239,7 @@ class PhoneBlockCallsCard extends HTMLElement {
         const open = ["unknown", "suspect", "error"].includes(call.assessment);
         const spam = ["spam", "spam_list", "blacklist", "name_pattern"]
           .includes(call.assessment);
-        const spamMarker = /^[ \t]*spam(?:$|[: \t\-_.])/i.test(display);
-        const report = open && !(contactName && !spamMarker);
+        const report = open && !contactName;
         const whitelist = spam;
         if (/^\+?[0-9]{3,31}$/.test(call.number || "") &&
             state.attributes.token_set && (report || whitelist)) {
@@ -279,7 +288,7 @@ class PhoneBlockCallsCard extends HTMLElement {
     this.append(card);
     // One width for every time, so the numbers start in one column. The
     // card is not laid out yet while it renders, so measure again on the
-    // next frame (and whenever the first time span changes size).
+    // next frame, on card width changes, and when fonts finish loading.
     const alignTimes = () => {
       for (const span of timeSpans) span.style.minWidth = "";
       const widths = timeSpans.map((span) => span.getBoundingClientRect?.().width || 0);
@@ -292,12 +301,20 @@ class PhoneBlockCallsCard extends HTMLElement {
     if (!alignTimes() && typeof requestAnimationFrame === "function") {
       requestAnimationFrame(() => alignTimes());
     }
-    this._timeObserver?.disconnect();
     if (timeSpans.length && typeof ResizeObserver !== "undefined") {
-      this._timeObserver = new ResizeObserver(() => {
-        if (!timeSpans.every((span) => span.style.minWidth)) alignTimes();
+      let cardWidth;
+      this._timeObserver = new ResizeObserver((entries) => {
+        const width = entries[0].contentRect.width;
+        if (width !== cardWidth) {
+          cardWidth = width;
+          alignTimes();
+        }
       });
-      this._timeObserver.observe(timeSpans[0]);
+      this._timeObserver.observe(card);
+    }
+    if (timeSpans.length && document.fonts) {
+      this._alignTimes = alignTimes;
+      document.fonts.addEventListener("loadingdone", this._alignTimes);
     }
     if (this.config.visible_rows !== undefined && Array.isArray(calls) && calls.length &&
         state.state !== "unavailable") {
@@ -349,8 +366,9 @@ class PhoneBlockCallsCard extends HTMLElement {
     const timeFormat = settings.time_format || "language";
     const amPm = timeFormat === "12" || (
       (timeFormat === "language" || timeFormat === "system") &&
-      new Date("January 1, 2023 22:00:00")
-        .toLocaleString(timeFormat === "system" ? undefined : locale).includes("10")
+      ["h11", "h12"].includes(new Intl.DateTimeFormat(
+        timeFormat === "system" ? undefined : locale, { hour: "numeric" }
+      ).resolvedOptions().hourCycle)
     );
     const time = new Intl.DateTimeFormat(locale, {
       hour: "2-digit", minute: "2-digit", hourCycle: amPm ? "h12" : "h23", timeZone,

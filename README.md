@@ -8,6 +8,7 @@ mark a blocked number as not spam.
 
 - Home Assistant 2025.1.4 or newer.
 - Tested with Home Assistant 2025.1.4 and 2026.10.4.
+- Also tested live with Home Assistant 2026.11.3 and the PhoneBlock app 2.0.2.2.
 - The PhoneBlock Home Assistant app 2.0.2.2 or newer, or a network dongle
   with access protection disabled in its web UI.
 - A PhoneBlock account linked on the dongle for rating actions.
@@ -57,11 +58,14 @@ recorder.
 Where possible, numbers are shown in international format using the dongle's
 country prefix or the Home Assistant country as a fallback, and actions use
 the number as the dongle reported it. Each row shows the contact name when
-available, or a colored verdict otherwise, followed by the formatted number
-and time on a second line. The action button appears where available; there
-are no verdict badges. Dates and times follow the user's Home Assistant
-profile format and time zone settings. Recent calls use today or yesterday;
-other dates omit the year when it is the current year.
+available, or a colored verdict otherwise, followed by the time and formatted
+number on a second line. A green check marks a contact, a red cross marks
+a spam verdict, and an orange question mark marks an unknown verdict. The
+action button appears where available; there are no verdict badges. Dates and
+times follow the user's Home Assistant profile format and time zone settings, with
+two-digit days, months, hours and minutes (for example, "01.12. 05:15"). Recent
+calls use today or yesterday; other dates omit the year when it is the current
+year.
 
 ## Actions
 
@@ -85,3 +89,4 @@ users who can read the sensor.
 
 - Status sensors and events.
 - Diagnostics and additional device information.
+- Call counters as long-term statistics (the dongle resets its counters on restart).

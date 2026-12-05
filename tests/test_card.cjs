@@ -26,6 +26,9 @@ class Element {
   addEventListener(name, callback) {
     (this.listeners[name] ||= []).push(callback);
   }
+  removeEventListener(name, callback) {
+    this.listeners[name] = (this.listeners[name] || []).filter((item) => item !== callback);
+  }
   dispatchEvent(event) { this.event = event; }
   emit(name, event = {}) {
     for (const callback of this.listeners[name] || []) callback(event);
@@ -165,6 +168,22 @@ async function main() {
     ["unknown", "unknown|+49 30 123450044"], ["unknown", "unknown|123"],
   ]);
   assert.equal(primary(rows(callers)[1]).className, "name contact");
+  const markers = setup([
+    { display: "SPAM: Sales", assessment: "unknown" },
+    { display: " \tspam_Sales", assessment: "suspect" },
+    { display: "SPAM\nSales", assessment: "unknown" },
+    { display: "Sales", assessment: "name_pattern" },
+    { display: "Spammer", assessment: "unknown" },
+    { display: "\u00a0SPAM: Sales", assessment: "unknown" },
+  ]);
+  assert.deepEqual(rows(markers).map((row) => [primary(row).className, primary(row).textContent]), [
+    ["name spam", "SPAM"],
+    ["name spam", "SPAM-SUSPECT (0 direct, 0 range)"],
+    ["name spam", "SPAM"],
+    ["name spam", "SPAM (Name Pattern)"],
+    ["name contact", "Spammer"],
+    ["name contact", "\u00a0SPAM: Sales"],
+  ]);
   assert.equal(find(rows(callers)[1], (item) => item.className?.includes("badge")).length, 0);
   assert.match(callers.children[0].children[0].textContent, /text-overflow: ellipsis/);
   assert.match(callers.children[0].children[0].textContent, /button \{ flex: none; min-height: 44px/);
@@ -242,6 +261,30 @@ async function main() {
     }
   }
   const bulgarian = setup([{ epoch_s: matrixDate.getTime() / 1000 }]);
+  const arabic = setup([{ epoch_s: matrixDate.getTime() / 1000 }]);
+  arabic.hass = { ...arabic._hass, config: { time_zone: "UTC" }, locale: {
+    language: "ar-EG", date_format: "language", time_format: "language", time_zone: "server",
+  } };
+  const arabicDate = new Intl.DateTimeFormat("ar-EG", {
+    month: "2-digit", day: "2-digit", timeZone: "UTC",
+  }).format(matrixDate);
+  const arabicTime = new Intl.DateTimeFormat("ar-EG", {
+    hour: "2-digit", minute: "2-digit", hourCycle: "h12", timeZone: "UTC",
+  }).format(matrixDate);
+  assert.equal(time(rows(arabic)[0]), `${arabicDate} ${arabicTime}`);
+  const DateTimeFormat = Intl.DateTimeFormat;
+  try {
+    Intl.DateTimeFormat = function(locale, options) {
+      return new DateTimeFormat(locale === undefined ? "ar-MA" : locale, options);
+    };
+    const system = setup([{ epoch_s: matrixDate.getTime() / 1000 }]);
+    system.hass = { ...system._hass, config: { time_zone: "UTC" }, locale: {
+      language: "en", date_format: "language", time_format: "system", time_zone: "server",
+    } };
+    assert.equal(time(rows(system)[0]), "03/28 13:05");
+  } finally {
+    Intl.DateTimeFormat = DateTimeFormat;
+  }
   bulgarian.hass = { ...bulgarian._hass, config: { time_zone: "UTC" }, locale: {
     language: "bg", date_format: "YMD", time_format: "24", time_zone: "server",
   } };
@@ -433,6 +476,38 @@ async function main() {
   assert.equal(oldObserver.disconnected, true);
   measured.disconnectedCallback();
   assert.equal(observer.disconnected, true);
+  delete global.ResizeObserver;
+  const resizeObservers = [];
+  global.ResizeObserver = class {
+    constructor(callback) { this.callback = callback; resizeObservers.push(this); }
+    observe(element) { this.target = element; }
+    disconnect() { this.disconnected = true; }
+  };
+  const fonts = new Element();
+  document.fonts = fonts;
+  const aligned = setup([{ number: "123" }, { number: "456" }]);
+  const spans = find(aligned, (item) => item.className === "time");
+  let widths = [30, 45];
+  spans.forEach((span, index) => {
+    span.getBoundingClientRect = () => ({
+      width: Math.max(widths[index], parseFloat(span.style.minWidth) || 0),
+    });
+  });
+  const timeObserver = resizeObservers[0];
+  timeObserver.callback([{ contentRect: { width: 300 } }]);
+  assert.deepEqual(spans.map((span) => span.style.minWidth), ["45px", "45px"]);
+  widths = [60, 35];
+  timeObserver.callback([{ contentRect: { width: 250 } }]);
+  assert.deepEqual(spans.map((span) => span.style.minWidth), ["60px", "60px"]);
+  widths = [20, 25];
+  timeObserver.callback([{ contentRect: { width: 250 } }]);
+  assert.deepEqual(spans.map((span) => span.style.minWidth), ["60px", "60px"]);
+  fonts.emit("loadingdone");
+  assert.deepEqual(spans.map((span) => span.style.minWidth), ["25px", "25px"]);
+  aligned.disconnectedCallback();
+  assert.equal(timeObserver.disconnected, true);
+  assert.equal(fonts.listeners.loadingdone.length, 0);
+  delete document.fonts;
   delete global.ResizeObserver;
   actionButtons(layout)[0].emit("click");
   assert.equal(layout._dialog.parent, layout);

@@ -57,7 +57,7 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._status_generation = 0
         self._fetched_generation = -1
         # Older Home Assistant versions can run direct refreshes concurrently.
-        self._status_lock = asyncio.Lock()
+        self._refresh_lock = asyncio.Lock()
 
     def invalidate_status(self) -> None:
         """Request fresh action availability after a successful action."""
@@ -66,14 +66,18 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch the list and only retain data needed by the card."""
         try:
-            calls = await self.client.calls(self._call_limit)
-            rows = calls.get("calls")
-            total = calls.get("total")
-            if not isinstance(rows, list) or not isinstance(total, int) or total < 0:
-                raise PhoneBlockError("invalid_response")
-            if any(not isinstance(row, dict) for row in rows):
-                raise PhoneBlockError("invalid_response")
-            async with self._status_lock:
+            async with self._refresh_lock:
+                calls = await self.client.calls(self._call_limit)
+                rows = calls.get("calls")
+                total = calls.get("total")
+                if (
+                    not isinstance(rows, list)
+                    or not isinstance(total, int)
+                    or total < 0
+                ):
+                    raise PhoneBlockError("invalid_response")
+                if any(not isinstance(row, dict) for row in rows):
+                    raise PhoneBlockError("invalid_response")
                 if (
                     self._status is None
                     or time.monotonic() - self._status_time >= 600
