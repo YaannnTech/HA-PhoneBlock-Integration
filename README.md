@@ -7,6 +7,7 @@ mark a blocked number as not spam.
 ## Requirements
 
 - Home Assistant 2025.1.4 or newer.
+- Tested with Home Assistant 2025.1.4 and 2026.10.4.
 - The PhoneBlock Home Assistant app 2.0.2.2 or newer, or a network dongle
   with access protection disabled in its web UI.
 - A PhoneBlock account linked on the dongle for rating actions.

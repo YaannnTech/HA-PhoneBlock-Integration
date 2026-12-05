@@ -38,7 +38,6 @@ ERROR_CODES = {
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Register the bundled card and services once."""
-    hass.data.setdefault(DOMAIN, {})
     await hass.http.async_register_static_paths(
         [
             StaticPathConfig(
@@ -52,19 +51,20 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
     async def handle_action(call: ServiceCall) -> None:
         """Rate a number on one configured dongle."""
-        entries = hass.data[DOMAIN]
+        entries = hass.config_entries.async_loaded_entries(DOMAIN)
         entry_id = call.data.get("config_entry_id")
         if entry_id is None:
             if len(entries) != 1:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key="entry_required"
                 )
-            entry_id = next(iter(entries))
-        coordinator = entries.get(entry_id)
-        if coordinator is None:
+            entry_id = entries[0].entry_id
+        entry = next((entry for entry in entries if entry.entry_id == entry_id), None)
+        if entry is None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="entry_not_found"
             )
+        coordinator = entry.runtime_data
         try:
             await coordinator.client.rate(
                 call.data["number"], spam=call.service == "report_spam"
@@ -103,6 +103,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         raise ConfigEntryNotReady(f"PhoneBlock: {err.code}") from err
     coordinator = PhoneBlockCoordinator(
         hass,
+        entry,
         PhoneBlockClient(
             async_get_clientsession(hass), url, is_app=entry.data[CONF_KIND] == KIND_APP
         ),
@@ -119,14 +120,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 translation_domain=DOMAIN, translation_key=cause.translation_key
             ) from err
         raise
-    hass.data[DOMAIN][entry.entry_id] = coordinator
+    entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload the entities and release the coordinator."""
-    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
-        return False
-    hass.data[DOMAIN].pop(entry.entry_id)
-    return True
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

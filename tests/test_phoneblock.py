@@ -158,13 +158,19 @@ async def test_forbidden_client_and_setup(hass, aioclient_mock, is_app, key):
         else {"kind": "device", "host": "phoneblock.test"},
     )
     entry.add_to_hass(hass)
+    entry._async_set_state(
+        hass, config_entries.ConfigEntryState.SETUP_IN_PROGRESS, None
+    )
     from custom_components.phoneblock import async_setup_entry
 
-    with (
-        patch("custom_components.phoneblock.app_url", return_value=BASE),
-        pytest.raises(ConfigEntryNotReady) as caught,
-    ):
-        await async_setup_entry(hass, entry)
+    try:
+        with (
+            patch("custom_components.phoneblock.app_url", return_value=BASE),
+            pytest.raises(ConfigEntryNotReady) as caught,
+        ):
+            await async_setup_entry(hass, entry)
+    finally:
+        entry._async_set_state(hass, config_entries.ConfigEntryState.NOT_LOADED, None)
     assert caught.value.translation_key == key
 
 
@@ -175,7 +181,7 @@ async def test_forbidden_service(hass, entry, api_mock, is_app, key):
     """Translate a 403 from a rating request according to the connection."""
     api_mock.post(f"{BASE}/api/rate", status=403, text="Forbidden")
     assert await hass.config_entries.async_setup(entry.entry_id)
-    coordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
     coordinator.client = PhoneBlockClient(
         async_get_clientsession(hass), BASE, is_app=is_app
     )
@@ -233,7 +239,7 @@ async def test_calls_sensor(hass, entry, aioclient_mock):
     assert state.state == "25"
     assert len(state.attributes["calls"]) == 20
     assert "secret" not in state.attributes["calls"][0]
-    coordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
     assert coordinator.data["total"] == 25
     from custom_components.phoneblock.sensor import CallsSensor
 
@@ -247,7 +253,7 @@ async def test_service_success(hass, entry, api_mock, service, path):
     """Send the correct form and refresh after each successful action."""
     api_mock.post(f"{BASE}{path}", json={"ok": True})
     assert await hass.config_entries.async_setup(entry.entry_id)
-    coordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
     with patch.object(
         coordinator, "async_request_refresh", new_callable=AsyncMock
     ) as refresh:
@@ -280,13 +286,13 @@ async def test_service_refreshes_status(hass, entry, api_mock):
     assert len(status_requests) == 2
 
 
-async def test_status_polling(hass):
+async def test_status_polling(hass, entry):
     """Poll calls each time and status on expiry or successful actions."""
     client = SimpleNamespace(
         calls=AsyncMock(return_value={"total": 0, "calls": []}),
         status=AsyncMock(return_value=STATUS),
     )
-    coordinator = PhoneBlockCoordinator(hass, client)
+    coordinator = PhoneBlockCoordinator(hass, entry, client)
     clock = SimpleNamespace(monotonic=lambda: clock.now, now=0)
     with patch("custom_components.phoneblock.coordinator.time", clock):
         assert (await coordinator._async_update_data())["token_set"] is True
@@ -304,13 +310,13 @@ async def test_status_polling(hass):
     assert client.calls.await_count == 5
 
 
-async def test_status_invalidation_during_fetch(hass):
+async def test_status_invalidation_during_fetch(hass, entry):
     """Do not lose a successful action that finishes during a status fetch."""
     client = SimpleNamespace(
         calls=AsyncMock(return_value={"total": 0, "calls": []}),
         status=AsyncMock(),
     )
-    coordinator = PhoneBlockCoordinator(hass, client)
+    coordinator = PhoneBlockCoordinator(hass, entry, client)
 
     async def status():
         if client.status.await_count == 1:
@@ -334,6 +340,54 @@ async def test_service_entry_validation(hass, entry, api_mock):
             blocking=True,
         )
     assert caught.value.translation_key == "entry_not_found"
+
+
+async def test_service_loaded_entries(hass, entry, api_mock):
+    """Only loaded PhoneBlock entries may receive service actions."""
+    second = MockConfigEntry(
+        domain=DOMAIN,
+        title="Second",
+        unique_id="second.test",
+        data={"kind": "device", "host": "second.test"},
+    )
+    api_mock.get("http://second.test/api/status", json=STATUS)
+    api_mock.get(
+        "http://second.test/api/calls?limit=20", json={"total": 0, "calls": []}
+    )
+    api_mock.post("http://second.test/api/rate", json={"ok": True})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    second.add_to_hass(hass)
+
+    with pytest.raises(ServiceValidationError) as caught:
+        await hass.services.async_call(
+            DOMAIN,
+            "report_spam",
+            {"number": "+491234", "config_entry_id": second.entry_id},
+            blocking=True,
+        )
+    assert caught.value.translation_key == "entry_not_found"
+    assert await hass.config_entries.async_setup(second.entry_id)
+    with pytest.raises(ServiceValidationError) as caught:
+        await hass.services.async_call(
+            DOMAIN, "report_spam", {"number": "+491234"}, blocking=True
+        )
+    assert caught.value.translation_key == "entry_required"
+    await hass.services.async_call(
+        DOMAIN,
+        "report_spam",
+        {"number": "+491234", "config_entry_id": second.entry_id},
+        blocking=True,
+    )
+    assert any(
+        str(call[1]) == "http://second.test/api/rate" for call in api_mock.mock_calls
+    )
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert await hass.config_entries.async_unload(second.entry_id)
+    with pytest.raises(ServiceValidationError) as caught:
+        await hass.services.async_call(
+            DOMAIN, "report_spam", {"number": "+491234"}, blocking=True
+        )
+    assert caught.value.translation_key == "entry_required"
 
 
 @pytest.mark.parametrize(

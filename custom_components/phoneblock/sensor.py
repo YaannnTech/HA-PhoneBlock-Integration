@@ -15,7 +15,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     """Add the call count sensor."""
-    async_add_entities([CallsSensor(hass.data[DOMAIN][entry.entry_id], entry)])
+    async_add_entities([CallsSensor(entry.runtime_data, entry)])
 
 
 class CallsSensor(CoordinatorEntity[PhoneBlockCoordinator], SensorEntity):

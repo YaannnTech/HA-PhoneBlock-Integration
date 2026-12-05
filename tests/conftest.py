@@ -24,7 +24,11 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 def isolate_http_server():
     """Keep the Home Assistant test instance from opening network sockets."""
     with (
-        patch("homeassistant.helpers.aiohttp_client.AsyncResolver", ThreadedResolver),
+        patch(
+            "homeassistant.helpers.aiohttp_client.AsyncResolver",
+            ThreadedResolver,
+            create=True,
+        ),
         patch("homeassistant.components.http.HomeAssistantHTTP.start"),
     ):
         yield

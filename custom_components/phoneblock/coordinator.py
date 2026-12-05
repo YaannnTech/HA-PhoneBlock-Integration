@@ -5,6 +5,7 @@ import time
 from datetime import timedelta
 from typing import Any
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -18,10 +19,16 @@ _LOGGER = logging.getLogger(__name__)
 class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Poll the call list and action availability."""
 
-    def __init__(self, hass: HomeAssistant, client: PhoneBlockClient) -> None:
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, client: PhoneBlockClient
+    ) -> None:
         """Initialize the coordinator."""
         super().__init__(
-            hass, logger=_LOGGER, name=DOMAIN, update_interval=timedelta(seconds=30)
+            hass,
+            logger=_LOGGER,
+            name=DOMAIN,
+            config_entry=entry,
+            update_interval=timedelta(seconds=30),
         )
         self.client = client
         self._status: dict[str, bool] | None = None
