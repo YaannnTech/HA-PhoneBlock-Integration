@@ -57,16 +57,24 @@ what PhoneBlock did and let you rate calls from Home Assistant.
 
 ## What it does
 
-- Shows recent calls in a sensor and on the dashboard card.
-- Offers Spam and Whitelist actions on the card and as Home Assistant actions.
-- Counts calls, spam blocked, legitimate calls and errors for all time and for
-  the current session, like the PhoneBlock web UI.
-- Provides a Last call sensor for automations.
+**The card**, on your dashboards:
+
+- Shows the recent calls with name or verdict, time and number.
+- Offers Spam and Whitelist buttons with a confirmation dialog.
+
+**The integration**, in Home Assistant:
+
+- Provides sensors for the recent calls, the last call and call counters (all
+  time and current session, like the PhoneBlock web UI).
 - Shows the SIP registration, account and blocklist status, and raises Repairs
   warnings for SIP and account problems.
+- Offers Spam and Whitelist actions for scripts and automations.
 - Offers a diagnostics download without numbers, names or addresses.
 - Connects only to PhoneBlock on your network and does not contact
   phoneblock.net directly.
+
+**PhoneBlock** itself still does the blocking. Spam and Whitelist ratings from
+Home Assistant reach it the same way as ratings in its web UI.
 
 ## Requirements
 
