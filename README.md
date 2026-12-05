@@ -12,12 +12,10 @@ The screenshots use made-up demo data.
 
 [PhoneBlock](https://phoneblock.net) by
 [Bernhard Haumacher](https://github.com/haumacher) is a community-driven spam
-call blocker. Its [dongle][dongle] registers as an additional SIP phone on a
-Fritz!Box or another router or PBX with a SIP registrar, and intercepts spam calls
-before your actual phone rings. The dongle offers a local API. The
-[Home Assistant app][ha-app] by YaannnTech runs the same dongle software inside
-Home Assistant. This integration, also by YaannnTech, uses the local API of
-either one.
+call blocker. It registers as a SIP phone on a Fritz!Box or other SIP router
+and catches spam calls before your phone rings. It runs either on the
+[PhoneBlock dongle][dongle] or as the [PhoneBlock Home Assistant app][ha-app]
+by YaannnTech. This integration, also by YaannnTech, works with both.
 
 ## What it does
 
