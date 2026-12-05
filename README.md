@@ -27,10 +27,9 @@ project by YaannnTech that builds on the dongle's local API.
 
 ## Requirements
 
-- Home Assistant 2025.1.4 or newer. Tested with 2025.1.4 and 2026.10.4, and
-  live with 2026.11.3 and the PhoneBlock app 2.0.2.2.
-- The PhoneBlock Home Assistant app 2.0.2.2 or newer, or a network dongle with
-  access protection turned off in its web UI.
+- Home Assistant 2025.1.4 or newer.
+- The PhoneBlock Home Assistant app (2.0.2.2 or newer), or a PhoneBlock dongle
+  on the network with access protection turned off.
 - A PhoneBlock account linked on the dongle for rating actions.
 
 ## Installation
