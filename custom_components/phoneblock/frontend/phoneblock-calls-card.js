@@ -229,11 +229,27 @@ class PhoneBlockCallsCard extends HTMLElement {
       }
     }
     this.append(card);
-    // One width for every time, so the numbers start in one column.
-    const widths = timeSpans.map((span) => span.getBoundingClientRect?.().width || 0);
-    const widest = Math.max(0, ...widths);
-    if (widest > 0) {
-      for (const span of timeSpans) span.style.minWidth = `${Math.ceil(widest)}px`;
+    // One width for every time, so the numbers start in one column. The
+    // card is not laid out yet while it renders, so measure again on the
+    // next frame (and whenever the first time span changes size).
+    const alignTimes = () => {
+      for (const span of timeSpans) span.style.minWidth = "";
+      const widths = timeSpans.map((span) => span.getBoundingClientRect?.().width || 0);
+      const widest = Math.max(0, ...widths);
+      if (widest > 0) {
+        for (const span of timeSpans) span.style.minWidth = `${Math.ceil(widest)}px`;
+      }
+      return widest > 0;
+    };
+    if (!alignTimes() && typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => alignTimes());
+    }
+    this._timeObserver?.disconnect();
+    if (timeSpans.length && typeof ResizeObserver !== "undefined") {
+      this._timeObserver = new ResizeObserver(() => {
+        if (!timeSpans.every((span) => span.style.minWidth)) alignTimes();
+      });
+      this._timeObserver.observe(timeSpans[0]);
     }
     if (this.config.visible_rows !== undefined && Array.isArray(calls) && calls.length &&
         state.state !== "unavailable") {
