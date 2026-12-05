@@ -13,7 +13,18 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .api import PhoneBlockClient, PhoneBlockError
 from .const import DOMAIN, MAX_CALLS
 
-CALL_FIELDS = ("epoch_s", "age_s", "number", "display", "assessment")
+CALL_FIELDS = (
+    "epoch_s",
+    "age_s",
+    "number",
+    "display",
+    "assessment",
+    "label",
+    "location",
+    "wildcard",
+    "direct_votes",
+    "range_votes",
+)
 _LOGGER = logging.getLogger(__name__)
 
 

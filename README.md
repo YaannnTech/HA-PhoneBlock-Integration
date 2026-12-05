@@ -20,6 +20,8 @@ mark a blocked number as not spam.
 3. Select the Home Assistant app or enter the dongle host and optional port.
    The integration obtains the app port from the Supervisor on each setup.
 
+## Recent calls card
+
 Add a manual dashboard card and replace the example entity ID:
 
 ```yaml
@@ -27,7 +29,13 @@ type: custom:phoneblock-calls-card
 entity: sensor.phoneblock_calls
 max_rows: 10
 title: PhoneBlock
+test_mode: false
 ```
+
+`entity` is required. `max_rows` is a positive integer (default: 10);
+`title` overrides the heading. Set `test_mode: true` to try the confirmation
+dialog without sending a rating. Confirming or cancelling shows a test-mode
+notification. Rating buttons still require a linked PhoneBlock account.
 
 The sensor exposes the total number of listed calls and up to 20 recent
 calls. Call details are excluded from the Home Assistant recorder.
@@ -38,8 +46,7 @@ The `phoneblock.report_spam` and `phoneblock.mark_not_spam` services accept
 `number` and an optional `config_entry_id`. The entry ID is required if
 there is not exactly one active entry. Marking a number as not spam adds it
 to the personal whitelist and replaces a previous personal spam rating.
-The card asks for confirmation with the browser's confirm dialog. This is
-untested in the Home Assistant Companion app and kiosk browsers in 0.1.0.
+The card asks for confirmation in a dialog, with Cancel focused by default.
 
 ## Security
 

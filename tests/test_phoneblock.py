@@ -229,7 +229,17 @@ async def test_app_flow(hass, aioclient_mock):
 async def test_calls_sensor(hass, entry, aioclient_mock):
     """Expose the total and trim private call data to 20 rows."""
     rows = [
-        {"number": str(i), "assessment": "unknown", "epoch_s": 1, "secret": "x"}
+        {
+            "number": str(i),
+            "assessment": "spam_list",
+            "epoch_s": 1,
+            "label": "(DE) 0123",
+            "location": "Berlin",
+            "wildcard": True,
+            "direct_votes": 2,
+            "range_votes": 3,
+            "secret": "x",
+        }
         for i in range(25)
     ]
     aioclient_mock.get(f"{BASE}/api/status", json=STATUS)
@@ -240,6 +250,16 @@ async def test_calls_sensor(hass, entry, aioclient_mock):
     assert state.state == "25"
     assert len(state.attributes["calls"]) == 20
     assert "secret" not in state.attributes["calls"][0]
+    assert {
+        key: state.attributes["calls"][0][key]
+        for key in ("label", "location", "wildcard", "direct_votes", "range_votes")
+    } == {
+        "label": "(DE) 0123",
+        "location": "Berlin",
+        "wildcard": True,
+        "direct_votes": 2,
+        "range_votes": 3,
+    }
     coordinator = entry.runtime_data
     assert coordinator.data["total"] == 25
     from custom_components.phoneblock.sensor import CallsSensor

@@ -11,6 +11,9 @@ class PhoneBlockCallsCard extends HTMLElement {
         (!Number.isInteger(config.max_rows) || config.max_rows < 1)) {
       throw new Error("max_rows must be a positive integer");
     }
+    if (config.test_mode !== undefined && typeof config.test_mode !== "boolean") {
+      throw new Error("test_mode must be a boolean");
+    }
     this.config = { max_rows: 10, ...config };
     if (this._hass) this.render();
   }
@@ -27,36 +30,43 @@ class PhoneBlockCallsCard extends HTMLElement {
     const previous = this._hass && this.config &&
       this._hass.states[this.config.entity];
     const previousLanguage = this._hass && this._hass.language;
+    const previousLocale = this._hass && this._hass.locale?.language;
     this._hass = hass;
     if (this.config && (!this._rendered || previousLanguage !== hass.language ||
+        previousLocale !== hass.locale?.language ||
         previous !== hass.states[this.config.entity])) {
       this.render();
     }
   }
 
   render() {
+    if (this._dialog) {
+      this._renderAfterDialog = true;
+      return;
+    }
     this._rendered = true;
     const de = this._hass.language.startsWith("de");
     const text = de ? {
-      title: "Anrufe", empty: "Keine Anrufe", unavailable: "Nicht verf\u00fcgbar",
-      spam: "Spam", notSpam: "Kein Spam", success: "Bewertung gesendet",
-      report: "Als Spam melden", whitelist: "Als kein Spam markieren",
-      unknownTime: "Zeit unbekannt", ago: "vor",
-      verdicts: {
-        blacklist: "Blockliste", spam_list: "Spamliste", spam: "Spam",
-        name_pattern: "Namensmuster", suspect: "Verdacht",
-        legitimate: "Legitim", test: "Test", error: "Fehler", unknown: "Unbekannt",
-      },
+      title: "Letzte Anrufe", empty: "noch keine Anrufe", unavailable: "Nicht verf\u00fcgbar",
+      success: "Bewertung gesendet", report: "Nummer als Spam melden",
+      whitelist: "Nummer auf die Whitelist setzen", cancel: "Abbrechen",
+      testOk: "Testmodus: OK gedr\u00fcckt, nichts gesendet",
+      testCancel: "Abgebrochen", unknownTime: "unbekannt",
+      today: "heute", yesterday: "gestern",
+      blacklist: "Blacklist", spamList: "Blockliste", number: "Nummer", range: "Bereich",
+      direct: "direkt", votesRange: "Range", suspect: "SPAM-VERDACHT",
+      namePattern: "SPAM (Namensmuster)", legitimate: "legitim", error: "Fehler",
+      unknown: "unbekannt",
     } : {
-      title: "Calls", empty: "No calls", unavailable: "Unavailable",
-      spam: "Spam", notSpam: "Not spam", success: "Rating sent",
-      report: "Report as spam", whitelist: "Mark as not spam",
-      unknownTime: "Time unknown", ago: "ago",
-      verdicts: {
-        blacklist: "Blocklist", spam_list: "Spam list", spam: "Spam",
-        name_pattern: "Name pattern", suspect: "Suspect",
-        legitimate: "Legitimate", test: "Test", error: "Error", unknown: "Unknown",
-      },
+      title: "Recent calls", empty: "no calls yet", unavailable: "Unavailable",
+      success: "Rating sent", report: "Report this number as spam",
+      whitelist: "Add the number to the whitelist", cancel: "Cancel",
+      testOk: "Test mode: OK pressed, nothing sent", testCancel: "Cancelled",
+      unknownTime: "unknown", today: "today", yesterday: "yesterday",
+      blacklist: "blacklist", spamList: "blocklist", number: "number", range: "range",
+      direct: "direct", votesRange: "range", suspect: "SPAM-SUSPECT",
+      namePattern: "SPAM (Name Pattern)", legitimate: "legitimate", error: "Error",
+      unknown: "unknown",
     };
     this.replaceChildren();
     this._buttons.clear();
@@ -67,13 +77,22 @@ class PhoneBlockCallsCard extends HTMLElement {
       .row { padding: 12px 16px; border-top: 1px solid var(--divider-color);
         display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
       .caller { flex: 1 1 150px; overflow-wrap: anywhere; }
-      .time { color: var(--secondary-text-color); font-size: .85em; }
+      .name { font-weight: 600; }
+      .number, .time { color: var(--secondary-text-color); font-size: .85em; }
       .badge { background: var(--secondary-background-color); border-radius: 12px;
         padding: 4px 8px; font-size: .8em; }
+      .badge.spam { color: var(--error-color); }
+      .badge.legitimate { color: var(--success-color); }
+      .badge.suspect, .badge.error { color: var(--warning-color); }
       button { min-height: 44px; padding: 8px 14px; cursor: pointer;
         color: var(--primary-color); background: var(--card-background-color);
         border: 1px solid var(--divider-color); border-radius: 8px; font: inherit; }
       .message { padding: 16px; color: var(--secondary-text-color); }
+      dialog { color: var(--primary-text-color); background: var(--card-background-color);
+        border: 0; border-radius: 12px; max-width: min(90vw, 480px); }
+      dialog::backdrop { background: rgba(0, 0, 0, .5); }
+      .dialog-body { padding: 16px; color: var(--primary-text-color); }
+      .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
     `;
     card.append(style);
     const heading = document.createElement("div");
@@ -99,22 +118,20 @@ class PhoneBlockCallsCard extends HTMLElement {
         const caller = document.createElement("div");
         caller.className = "caller";
         const name = document.createElement("div");
-        name.textContent = call.display || call.number || "-";
+        name.className = "name";
+        name.textContent = call.display || call.location || "";
+        const number = document.createElement("div");
+        number.className = "number";
+        number.textContent = call.label || call.number || "-";
         const time = document.createElement("div");
         time.className = "time";
-        if (call.epoch_s > 0 || (Number.isFinite(call.age_s) && call.age_s >= 0)) {
-          const age = call.epoch_s > 0 ? Date.now() / 1000 - call.epoch_s : call.age_s;
-          const seconds = Math.max(0, Math.floor(age));
-          const minutes = Math.floor(seconds / 60);
-          const value = minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h`;
-          time.textContent = de ? `${text.ago} ${value}` : `${value} ${text.ago}`;
-        } else {
-          time.textContent = text.unknownTime;
-        }
-        caller.append(name, time);
+        time.textContent = this.formatTime(call, text);
+        caller.append(name, number, time);
         const badge = document.createElement("span");
-        badge.className = "badge";
-        badge.textContent = text.verdicts[call.assessment] || text.verdicts.unknown;
+        const verdictColor = ["spam", "spam_list", "blacklist", "name_pattern"]
+          .includes(call.assessment) ? "spam" : call.assessment;
+        badge.className = `badge ${verdictColor || ""}`;
+        badge.textContent = this.verdict(call, text);
         row.append(caller, badge);
         const open = ["unknown", "suspect", "error"].includes(call.assessment);
         const spam = ["spam", "spam_list", "blacklist", "name_pattern"]
@@ -128,14 +145,23 @@ class PhoneBlockCallsCard extends HTMLElement {
         if (/^\+?[0-9]{3,31}$/.test(call.number || "") &&
             state.attributes.token_set && (report || whitelist)) {
           const button = document.createElement("button");
-          button.textContent = report ? text.spam : text.notSpam;
+          button.textContent = report ? "\u26a0 Spam" : "\u2713 Whitelist";
           button.disabled = this._pending.has(call.number);
           if (!this._buttons.has(call.number)) this._buttons.set(call.number, []);
           this._buttons.get(call.number).push(button);
           button.addEventListener("click", async () => {
-            if (this._pending.has(call.number)) return;
+            if (this._pending.has(call.number) || this._dialog) return;
             const prompt = report ? text.report : text.whitelist;
-            if (!window.confirm(`${prompt}: ${call.number}?`)) return;
+            const testMode = this.config.test_mode === true;
+            const confirmed = await this.confirm(`${prompt}: ${call.number}?`, text);
+            if (!confirmed) {
+              if (testMode || this.config.test_mode) this.notify(text.testCancel);
+              return;
+            }
+            if (testMode || this.config.test_mode) {
+              this.notify(text.testOk);
+              return;
+            }
             this._pending.add(call.number);
             for (const item of this._buttons.get(call.number) || []) item.disabled = true;
             try {
@@ -158,6 +184,110 @@ class PhoneBlockCallsCard extends HTMLElement {
       }
     }
     this.append(card);
+  }
+
+  verdict(call, text) {
+    const scope = call.wildcard ? text.range : text.number;
+    const votes = `${call.direct_votes ?? 0} ${text.direct}, ` +
+      `${call.range_votes ?? 0} ${text.votesRange}`;
+    switch (call.assessment) {
+      case "blacklist": return `SPAM (${text.blacklist}, ${scope})`;
+      case "spam_list": return `SPAM (${text.spamList}, ${scope})`;
+      case "spam": return call.direct_votes || call.range_votes ? `SPAM (${votes})` : "SPAM";
+      case "suspect": return `${text.suspect} (${votes})`;
+      case "name_pattern": return text.namePattern;
+      case "legitimate": return text.legitimate;
+      case "test": return "Test";
+      case "error": return text.error;
+      default: return text.unknown;
+    }
+  }
+
+  formatTime(call, text) {
+    const now = Date.now();
+    const seconds = Number.isFinite(call.epoch_s) && call.epoch_s > 0
+      ? call.epoch_s
+      : Number.isFinite(call.age_s) && call.age_s >= 0
+        ? now / 1000 - call.age_s : null;
+    if (seconds === null) return text.unknownTime;
+    const date = new Date(seconds * 1000);
+    if (!Number.isFinite(date.getTime())) return text.unknownTime;
+    const locale = this._hass.locale?.language || this._hass.language || undefined;
+    const time = date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+    const today = new Date(now);
+    today.setHours(0, 0, 0, 0);
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const day = new Date(date);
+    day.setHours(0, 0, 0, 0);
+    if (day.getTime() === today.getTime()) return `${text.today} ${time}`;
+    if (day.getTime() === yesterday.getTime()) return `${text.yesterday} ${time}`;
+    return `${date.toLocaleDateString(locale, { day: "numeric", month: "numeric" })} ${time}`;
+  }
+
+  confirm(message, text) {
+    return new Promise((resolve) => {
+      const haDialog = Boolean(customElements.get("ha-dialog"));
+      const dialog = document.createElement(haDialog ? "ha-dialog" : "dialog");
+      const previousFocus = document.activeElement;
+      this._dialog = dialog;
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("aria-modal", "true");
+      dialog.setAttribute("aria-label", message);
+      const body = document.createElement("div");
+      body.className = "dialog-body";
+      const description = document.createElement("div");
+      description.textContent = message;
+      const actions = document.createElement("div");
+      actions.className = "dialog-actions";
+      const cancel = document.createElement("button");
+      cancel.textContent = text.cancel;
+      cancel.setAttribute("autofocus", "");
+      const ok = document.createElement("button");
+      ok.textContent = "OK";
+      actions.append(cancel, ok);
+      body.append(description, actions);
+      dialog.append(body);
+      const finish = (result) => {
+        if (this._dialog !== dialog) return;
+        this._dialog = null;
+        dialog.remove();
+        if (this._renderAfterDialog) {
+          this._renderAfterDialog = false;
+          this.render();
+        }
+        if (previousFocus?.isConnected) previousFocus.focus();
+        resolve(result);
+      };
+      cancel.addEventListener("click", () => finish(false));
+      ok.addEventListener("click", () => finish(true));
+      dialog.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          finish(false);
+        } else if (event.key === "Enter") {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }, true);
+      dialog.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        finish(false);
+      });
+      dialog.addEventListener("closed", () => finish(false));
+      dialog.addEventListener("close", () => finish(false));
+      this.append(dialog);
+      if (haDialog) {
+        dialog.open = true;
+        dialog.addEventListener("opened", () => {
+          if (this._dialog === dialog) cancel.focus();
+        });
+      } else {
+        dialog.showModal();
+        cancel.focus();
+      }
+    });
   }
 
   notify(message) {
