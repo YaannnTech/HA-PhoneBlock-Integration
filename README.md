@@ -10,13 +10,11 @@ dongle or the PhoneBlock Home Assistant app.
 
 The screenshots use made-up demo data.
 
-[PhoneBlock](https://phoneblock.net) is a community-driven spam filter for
-telephones by [Bernhard Haumacher](https://github.com/haumacher). His
-[PhoneBlock dongle](https://github.com/haumacher/phoneblock) answers spam
-calls on a Fritz!Box and offers a local API. YaannnTech created the
-[PhoneBlock Home Assistant app](https://github.com/YaannnTech/HA-Apps), which
-runs the dongle software inside Home Assistant. This integration is a separate
-project by YaannnTech that builds on the dongle's local API.
+[PhoneBlock](https://phoneblock.net) by
+[Bernhard Haumacher](https://github.com/haumacher) blocks spam calls. Its
+[dongle][dongle] offers a local API, and the [Home Assistant app][ha-app] by
+YaannnTech runs the same software inside Home Assistant. This integration,
+also by YaannnTech, works with both.
 
 ## What it does
 
