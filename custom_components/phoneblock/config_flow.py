@@ -5,27 +5,11 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_HOST
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.hassio import is_hassio
-from homeassistant.helpers.selector import (
-    NumberSelector,
-    NumberSelectorConfig,
-    NumberSelectorMode,
-    SelectSelector,
-    SelectSelectorConfig,
-)
+from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig
 from yarl import URL
 
 from .api import PhoneBlockClient, PhoneBlockError
-from .const import (
-    CONF_CALL_LIMIT,
-    CONF_KIND,
-    CONF_SLUG,
-    DEFAULT_CALL_LIMIT,
-    DOMAIN,
-    KIND_APP,
-    KIND_DEVICE,
-    MAX_CALL_LIMIT,
-    MIN_CALL_LIMIT,
-)
+from .const import CONF_KIND, CONF_SLUG, DOMAIN, KIND_APP, KIND_DEVICE
 from .supervisor import app_url, find_app
 
 
@@ -52,11 +36,6 @@ class PhoneBlockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Configure a PhoneBlock device or Supervisor app."""
 
     VERSION = 1
-
-    @staticmethod
-    def async_get_options_flow(config_entry):
-        """Create the options flow."""
-        return PhoneBlockOptionsFlow()
 
     async def async_step_user(self, user_input=None):
         """Choose the connection type."""
@@ -138,41 +117,5 @@ class PhoneBlockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="device",
             data_schema=vol.Schema({vol.Required(CONF_HOST): normalize_host}),
-            errors=errors,
-        )
-
-
-class PhoneBlockOptionsFlow(config_entries.OptionsFlow):
-    """Configure the number of recent calls."""
-
-    async def async_step_init(self, user_input=None):
-        """Choose the maximum number of calls to fetch."""
-        errors = {}
-        if user_input is not None:
-            limit = user_input[CONF_CALL_LIMIT]
-            if MIN_CALL_LIMIT <= limit <= MAX_CALL_LIMIT and float(limit).is_integer():
-                return self.async_create_entry(
-                    title="", data={CONF_CALL_LIMIT: int(limit)}
-                )
-            errors["base"] = "invalid_call_limit"
-        return self.async_show_form(
-            step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(
-                        CONF_CALL_LIMIT,
-                        default=self.config_entry.options.get(
-                            CONF_CALL_LIMIT, DEFAULT_CALL_LIMIT
-                        ),
-                    ): NumberSelector(
-                        NumberSelectorConfig(
-                            min=MIN_CALL_LIMIT,
-                            max=MAX_CALL_LIMIT,
-                            step=1,
-                            mode=NumberSelectorMode.BOX,
-                        )
-                    )
-                }
-            ),
             errors=errors,
         )

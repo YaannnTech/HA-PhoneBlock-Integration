@@ -314,6 +314,17 @@ async function main() {
     ...anchored._hass.states["sensor.calls"], last_updated: "2025-03-31T12:04:00Z",
   } } };
   assert.equal(time(rows(anchored)[0]), "today 12:02");
+  anchored.hass = { ...anchored._hass, states: { "sensor.calls": {
+    ...anchored._hass.states["sensor.calls"], last_updated: "2025-03-31T12:05:00Z",
+    attributes: { ...anchored._hass.states["sensor.calls"].attributes,
+      fetched_at: Date.parse("2025-03-31T12:00:00Z") / 1000 },
+  } } };
+  assert.equal(time(rows(anchored)[0]), "today 11:58");
+  anchored.hass = { ...anchored._hass, states: { "sensor.calls": {
+    ...anchored._hass.states["sensor.calls"], last_updated: "2025-03-31T12:10:00Z",
+    attributes: { ...anchored._hass.states["sensor.calls"].attributes, token_set: false },
+  } } };
+  assert.equal(time(rows(anchored)[0]), "today 11:58");
   Date.now = () => Date.parse("2025-03-31T00:30:00Z");
   const zoned = setup([{ epoch_s: Date.parse("2025-03-30T23:30:00Z") / 1000 }]);
   zoned.hass = { ...zoned._hass, config: { time_zone: "America/Los_Angeles" },
