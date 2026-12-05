@@ -38,6 +38,28 @@ ERROR_CODES = {
 }
 
 
+CARD_URL_KEY = f"{DOMAIN}_card_url"
+
+
+async def _async_register_card(hass: HomeAssistant) -> None:
+    """Load the card under a URL that changes with its content.
+
+    Runs at startup and on every entry setup, so reloading the integration
+    is enough for browsers to fetch a changed card file.
+    """
+    card_hash = await hass.async_add_executor_job(
+        lambda: hashlib.sha256(CARD_PATH.read_bytes()).hexdigest()
+    )
+    url = f"/phoneblock/phoneblock-calls-card.js?v={card_hash}"
+    previous = hass.data.get(CARD_URL_KEY)
+    if previous == url:
+        return
+    if previous is not None:
+        frontend.remove_extra_js_url(hass, previous)
+    frontend.add_extra_js_url(hass, url)
+    hass.data[CARD_URL_KEY] = url
+
+
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Register the bundled card and services once."""
     await hass.http.async_register_static_paths(
@@ -49,12 +71,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             )
         ]
     )
-    card_hash = await hass.async_add_executor_job(
-        lambda: hashlib.sha256(CARD_PATH.read_bytes()).hexdigest()
-    )
-    frontend.add_extra_js_url(
-        hass, f"/phoneblock/phoneblock-calls-card.js?v={card_hash}"
-    )
+    await _async_register_card(hass)
 
     async def handle_action(call: ServiceCall) -> None:
         """Rate a number on one configured dongle."""
@@ -100,6 +117,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up a device and resolve the app port on every setup."""
+    if CARD_URL_KEY in hass.data:
+        # Pick up a changed card file on an integration reload.
+        await _async_register_card(hass)
     try:
         url = (
             await app_url(hass, entry.data[CONF_SLUG])

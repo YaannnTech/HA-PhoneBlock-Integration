@@ -423,14 +423,19 @@ async def test_card_url_tracks_file_content(hass, tmp_path):
             hass, "http", SimpleNamespace(async_register_static_paths=AsyncMock())
         ),
         patch("homeassistant.components.frontend.add_extra_js_url") as add_url,
+        patch("homeassistant.components.frontend.remove_extra_js_url") as remove_url,
     ):
+        urls = []
         for content in (b"first card", b"second card"):
             card.write_bytes(content)
             assert await async_setup(hass, {})
-            assert add_url.call_args.args[1] == (
+            urls.append(
                 "/phoneblock/phoneblock-calls-card.js?v="
                 + hashlib.sha256(content).hexdigest()
             )
+            assert add_url.call_args.args[1] == urls[-1]
+        # A changed card replaces the old URL instead of adding a second one.
+        remove_url.assert_called_once_with(hass, urls[0])
 
 
 @pytest.mark.parametrize(
