@@ -115,7 +115,7 @@ class PhoneBlockCallsCard extends HTMLElement {
     this._alignTimes = null;
     const de = this._hass.language.startsWith("de");
     const text = de ? {
-      title: "PhoneBlock: Letzte Anrufe", empty: "noch keine Anrufe", unavailable: "Nicht verf\u00fcgbar",
+      title: "PhoneBlock: Letzte Anrufe", empty: "Noch keine Anrufe", unavailable: "Nicht verf\u00fcgbar",
       success: "Bewertung gesendet", report: "Nummer als Spam melden",
       whitelist: "Nummer auf die Whitelist setzen", cancel: "Abbrechen",
       testOk: "Testmodus: OK gedr\u00fcckt, nichts gesendet",
@@ -123,18 +123,18 @@ class PhoneBlockCallsCard extends HTMLElement {
       today: "heute", yesterday: "gestern",
       blacklist: "Blacklist", spamList: "Blockliste", number: "Nummer", range: "Bereich",
       direct: "direkt", votesRange: "Range", suspect: "SPAM-VERDACHT",
-      namePattern: "SPAM (Namensmuster)", legitimate: "legitim", error: "Fehler",
-      unknown: "unbekannt",
+      namePattern: "SPAM (Namensmuster)", legitimate: "Legitim", error: "Fehler",
+      unknown: "Unbekannt",
     } : {
-      title: "PhoneBlock: Recent Calls", empty: "no calls yet", unavailable: "Unavailable",
+      title: "PhoneBlock: Recent Calls", empty: "No calls yet", unavailable: "Unavailable",
       success: "Rating sent", report: "Report this number as spam",
       whitelist: "Add the number to the whitelist", cancel: "Cancel",
       testOk: "Test mode: OK pressed, nothing sent", testCancel: "Cancelled",
       unknownTime: "unknown", today: "today", yesterday: "yesterday",
       blacklist: "blacklist", spamList: "blocklist", number: "number", range: "range",
       direct: "direct", votesRange: "range", suspect: "SPAM-SUSPECT",
-      namePattern: "SPAM (Name Pattern)", legitimate: "legitimate", error: "Error",
-      unknown: "unknown",
+      namePattern: "SPAM (Name Pattern)", legitimate: "Legitimate", error: "Error",
+      unknown: "Unknown",
     };
     this.replaceChildren();
     const timeSpans = [];

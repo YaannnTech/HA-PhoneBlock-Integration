@@ -123,16 +123,20 @@ async function main() {
       "SPAM (Blacklist, Bereich)", "SPAM (Blacklist, Nummer)",
       "SPAM (2 direkt, 3 Range)", "SPAM", "SPAM-VERDACHT (1 direkt, 0 Range)",
       "SPAM-VERDACHT (0 direkt, 0 Range)", "SPAM (Namensmuster)",
-      "legitim", "Test", "Fehler", "unbekannt", "unbekannt",
+      "Legitim", "Test", "Fehler", "Unbekannt", "Unbekannt",
     ],
     en: [
       "SPAM (blocklist, range)", "SPAM (blocklist, number)",
       "SPAM (blacklist, range)", "SPAM (blacklist, number)",
       "SPAM (2 direct, 3 range)", "SPAM", "SPAM-SUSPECT (1 direct, 0 range)",
       "SPAM-SUSPECT (0 direct, 0 range)", "SPAM (Name Pattern)",
-      "legitimate", "Test", "Error", "unknown", "unknown",
+      "Legitimate", "Test", "Error", "Unknown", "Unknown",
     ],
   };
+  for (const [language, empty] of [["de", "Noch keine Anrufe"], ["en", "No calls yet"]]) {
+    const messages = find(setup([], language), (item) => item.className === "message");
+    assert.deepEqual(messages.map((item) => item.textContent), [empty]);
+  }
   for (const language of ["de", "en"]) {
     const card = setup(verdictCalls, language);
     assert.deepEqual(rows(card).map((row) => primary(row).textContent), expected[language]);
@@ -142,7 +146,7 @@ async function main() {
     assert.equal(primary(rows(card)[9]).className, "name legitimate");
     for (const index of [10, 11, 12, 13]) {
       const row = rows(card)[index];
-      const unknown = primary(row).textContent === (language === "de" ? "unbekannt" : "unknown");
+      const unknown = primary(row).textContent === (language === "de" ? "Unbekannt" : "Unknown");
       assert.equal(primary(row).className,
         unknown ? "name secondary unknown" : "name secondary");
     }
@@ -165,7 +169,7 @@ async function main() {
     row.children[0].children[0].textContent, details(row)]), [
     ["SPAM (blacklist, number)", "unknown|+49 30 123450066"],
     ["Petra Beispiel", "unknown|02244123456"],
-    ["unknown", "unknown|+49 30 123450044"], ["unknown", "unknown|123"],
+    ["Unknown", "unknown|+49 30 123450044"], ["Unknown", "unknown|123"],
   ]);
   assert.equal(primary(rows(callers)[1]).className, "name contact");
   const markers = setup([
