@@ -111,11 +111,12 @@ variables:
        and not ((d | lower) is match('^[ \t]*spam($|[: \t._-])'))
        and assessment != 'name_pattern' }}
   verdict: >-
-    {{ {'unknown': 'unknown caller', 'suspect': 'suspected spam',
-        'error': 'not checked (error)', 'legitimate': 'legitimate',
-        'spam': 'blocked as spam', 'spam_list': 'blocked (community blocklist)',
-        'blacklist': 'blocked (personal blacklist)',
-        'name_pattern': 'blocked (name pattern)'}.get(assessment, assessment) }}
+    {{ {'unknown': 'Unknown caller', 'suspect': 'Suspected spam',
+        'error': 'Not checked (error)', 'legitimate': 'Legitimate',
+        'spam': 'Blocked as spam', 'spam_list': 'Blocked (community blocklist)',
+        'blacklist': 'Blocked (personal blacklist)',
+        'name_pattern': 'Blocked (name pattern)'}.get(assessment,
+                                                      assessment | capitalize) }}
   rateable: "{{ info.number is match('^[+]?[0-9]{3,31}$') }}"
   button: >-
     {{ 'spam' if rateable and open_call and not blocked and not contact

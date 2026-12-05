@@ -204,7 +204,7 @@ report_phoneblock_spam:
 ## Notification blueprint
 
 The blueprint creates an automation from a short form. After a call, it sends a
-notification such as `+49 30 765432: unknown caller`.
+notification such as `+49 30 765432: Unknown caller`.
 
 - With the Home Assistant Companion app, the notification has a `Spam` button
   for unknown, suspect and error calls, or a `Whitelist` button for blocked
