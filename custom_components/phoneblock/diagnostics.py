@@ -1,5 +1,6 @@
 """Privacy-conscious diagnostics for PhoneBlock."""
 
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
@@ -51,6 +52,12 @@ async def async_get_config_entry_diagnostics(
         "entry": async_redact_data(dict(entry.data), REDACT_KEYS),
         "last_update_success": coordinator.last_update_success,
         "status": async_redact_data(coordinator._status, REDACT_KEYS),
+        "blocklist": {
+            key: (value.isoformat() if isinstance(value, datetime) else value)
+            for key, value in coordinator._status["blocklist"].items()
+        }
+        if coordinator._status
+        else None,
         "counters": coordinator.counters,
         "calls": coordinator.call_summary,
         "raw_status": raw_status,

@@ -48,8 +48,9 @@ class StatusBinarySensor(PhoneBlockEntity, BinarySensorEntity):
             return data["sip"]["registered"]
         if self._key == "account":
             return _account_problem(data)
-        ever_ran = data["blocklist"]["ever_ran"]
-        last_ok = data["blocklist"]["last_ok"]
-        if ever_ran is None or last_ok is None:
+        blocklist = data["blocklist"]
+        if blocklist["ever_ran"] is None or blocklist["last_ok"] is None:
             return None
-        return ever_ran and not last_ok
+        if blocklist["ever_ran"] and not blocklist["last_ok"]:
+            return True
+        return blocklist["stale"]

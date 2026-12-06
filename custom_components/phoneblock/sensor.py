@@ -24,6 +24,7 @@ async def async_setup_entry(
         [
             CallsSensor(entry.runtime_data, entry),
             LastCallSensor(entry.runtime_data, entry),
+            BlocklistStatusSensor(entry.runtime_data, entry),
         ]
         + [
             StatusSensor(entry.runtime_data, entry, key, section, field)
@@ -39,6 +40,7 @@ async def async_setup_entry(
                 ("community_blocklist_size", "blocklist", "community_size"),
                 ("personal_blocklist_size", "blocklist", "personal_size"),
                 ("last_blocklist_check", "blocklist", "last_update"),
+                ("last_successful_blocklist_update", "blocklist", "last_success"),
             )
         ]
     )
@@ -90,7 +92,7 @@ class StatusSensor(PhoneBlockEntity, SensorEntity):
             self._attr_state_class = SensorStateClass.TOTAL_INCREASING
         else:
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
-            if key == "last_blocklist_check":
+            if key in ("last_blocklist_check", "last_successful_blocklist_update"):
                 self._attr_device_class = SensorDeviceClass.TIMESTAMP
             elif section != "session_counters":
                 self._attr_state_class = SensorStateClass.MEASUREMENT
@@ -136,3 +138,33 @@ class LastCallSensor(PhoneBlockEntity, SensorEntity):
             ),
             "config_entry_id": self._entry_id,
         }
+
+
+class BlocklistStatusSensor(PhoneBlockEntity, SensorEntity):
+    """Summarize how current the blocklist is."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["current", "outdated", "error", "updating"]
+
+    def __init__(self, coordinator: PhoneBlockCoordinator, entry: ConfigEntry) -> None:
+        """Initialize the blocklist status sensor."""
+        super().__init__(coordinator, entry, "blocklist_status")
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the derived blocklist state."""
+        return self.coordinator.data["blocklist"]["state"]
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        """Expose the error text and the known times."""
+        blocklist = self.coordinator.data["blocklist"]
+        return {
+            "last_error": blocklist["last_error"],
+            "last_successful_update": _iso(blocklist["last_success"]),
+            "last_attempt": _iso(blocklist["last_update"]),
+        }
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None

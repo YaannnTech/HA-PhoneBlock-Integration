@@ -174,6 +174,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Remove stored counters and issues belonging to the deleted entry."""
     await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.counters").async_remove()
+    await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.blocklist").async_remove()
     _delete_issues(hass, entry)
 
 

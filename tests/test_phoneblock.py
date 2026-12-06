@@ -5,7 +5,8 @@ import hashlib
 import json
 import subprocess
 from copy import deepcopy
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, call, patch
 
@@ -23,6 +24,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.phoneblock.api import PhoneBlockClient, PhoneBlockError
@@ -1702,3 +1704,137 @@ async def test_app_port_resolved_on_reload(hass, aioclient_mock):
 def test_card():
     """Exercise card action rules and confirmation without a JavaScript build."""
     subprocess.run(["node", "tests/test_card.cjs"], check=True)
+
+
+def _blocklist_status(**blocklist):
+    status = deepcopy(STATUS)
+    status["blocklist"].update(blocklist)
+    return status
+
+
+async def _refresh(coordinator, status):
+    coordinator.client.status = AsyncMock(return_value=status)
+    await coordinator.async_refresh()
+
+
+async def test_blocklist_running_and_error_parsing(hass, entry, api_mock):
+    """Parse running and a stripped, capped last_error."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    coordinator = entry.runtime_data
+    assert coordinator.data["blocklist"]["running"] is None
+    assert coordinator.data["blocklist"]["last_error"] is None
+    text = "boom " + "x" * 80
+    await _refresh(coordinator, _blocklist_status(running=True, last_error=f"  {text}"))
+    assert coordinator.data["blocklist"]["running"] is True
+    assert coordinator.data["blocklist"]["last_error"] == text[:64]
+    for bad in ("", "   ", 5, None):
+        await _refresh(coordinator, _blocklist_status(running="yes", last_error=bad))
+        assert coordinator.data["blocklist"]["running"] is None
+        assert coordinator.data["blocklist"]["last_error"] is None
+
+
+async def test_blocklist_success_persists_across_reload(hass, entry, api_mock):
+    """Keep the last observed success across a reload and never move it back."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    expected = datetime.fromtimestamp((1796489473 - 55978) // 60 * 60, UTC)
+    assert entry.runtime_data.last_blocklist_success == expected
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    coordinator = entry.runtime_data
+    assert coordinator.last_blocklist_success == expected
+    state = _entity_state(hass, entry, "sensor", "last_successful_blocklist_update")
+    assert datetime.fromisoformat(state.state) == expected
+    await _refresh(coordinator, _blocklist_status(last_ago_s=100000))
+    assert coordinator.last_blocklist_success == expected
+    for kwargs in ({"last_ok": False}, {"running": True}, {"ever_ran": False}):
+        await _refresh(coordinator, _blocklist_status(last_ago_s=10, **kwargs))
+        assert coordinator.last_blocklist_success == expected
+    await _refresh(coordinator, _blocklist_status(last_ago_s=10))
+    assert coordinator.last_blocklist_success > expected
+
+
+async def test_blocklist_unknown_until_success_observed(hass, entry, aioclient_mock):
+    """Start unknown and ignore an unreadable stored value."""
+    status = _blocklist_status(ever_ran=False, last_ok=False, last_ago_s=-1)
+    aioclient_mock.get(f"{BASE}/api/status", json=status)
+    aioclient_mock.get(f"{BASE}/api/calls?limit=1", json={"total": 0, "calls": []})
+    aioclient_mock.get(f"{BASE}/api/calls?limit=200", json={"total": 0, "calls": []})
+    await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.blocklist").async_save(
+        {"last_success": "garbage"}
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.runtime_data.last_blocklist_success is None
+    assert _entity_state(hass, entry, "sensor", "blocklist_status").state == "unknown"
+    assert (
+        _entity_state(hass, entry, "sensor", "last_successful_blocklist_update").state
+        == "unknown"
+    )
+    binary = _entity_state(hass, entry, "binary_sensor", "blocklist_update")
+    assert binary.state == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("blocklist", "age", "expected", "problem"),
+    [
+        ({"running": True, "last_ok": False}, 1, "updating", "on"),
+        ({"running": True}, 10**6, "updating", "on"),
+        ({"last_ok": False}, 1, "error", "on"),
+        ({"last_ok": False}, 10**6, "error", "on"),
+        ({}, 3600, "current", "off"),
+        ({}, 26 * 3600, "current", "off"),
+        ({}, 26 * 3600 + 1, "outdated", "on"),
+    ],
+)
+async def test_blocklist_status_states(
+    hass, entry, api_mock, blocklist, age, expected, problem
+):
+    """Derive every state in order and check the staleness boundary."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    coordinator = entry.runtime_data
+    now = datetime.fromtimestamp(1796489473, UTC)
+    coordinator.last_blocklist_success = now - timedelta(seconds=age)
+    with patch(
+        "custom_components.phoneblock.coordinator.dt_util.utcnow", return_value=now
+    ):
+        await _refresh(coordinator, _blocklist_status(last_ago_s=10**9, **blocklist))
+    state = _entity_state(hass, entry, "sensor", "blocklist_status")
+    assert state.state == expected
+    assert state.attributes["options"] == ["current", "outdated", "error", "updating"]
+    binary = _entity_state(hass, entry, "binary_sensor", "blocklist_update")
+    assert binary.state == problem
+
+
+async def test_blocklist_status_attributes_and_category(hass, entry, api_mock):
+    """Expose error text and times; keep the status entity primary."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await _refresh(
+        entry.runtime_data, _blocklist_status(last_ok=False, last_error="no route")
+    )
+    state = _entity_state(hass, entry, "sensor", "blocklist_status")
+    assert state.state == "error"
+    assert state.attributes["last_error"] == "no route"
+    expected = datetime.fromtimestamp((1796489473 - 55978) // 60 * 60, UTC)
+    assert state.attributes["last_successful_update"] == expected.isoformat()
+    assert state.attributes["last_attempt"] == expected.isoformat()
+    registry = er.async_get(hass)
+    for key, category in (
+        ("blocklist_status", None),
+        ("last_successful_blocklist_update", "diagnostic"),
+    ):
+        entity_id = registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{entry.entry_id}_{key}"
+        )
+        assert registry.async_get(entity_id).entity_category == category
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    assert diagnostics["blocklist"]["last_error"] == "no route"
+    assert diagnostics["blocklist"]["state"] == "error"
+
+
+def test_blocklist_icons_use_translation_keys():
+    """Only reference entities and states that exist in the translations."""
+    base = Path("custom_components/phoneblock")
+    icons = json.loads((base / "icons.json").read_text())["entity"]["sensor"]
+    names = json.loads((base / "strings.json").read_text())["entity"]["sensor"]
+    assert set(icons) <= set(names)
+    assert set(icons["blocklist_status"]["state"]) == set(
+        names["blocklist_status"]["state"]
+    )

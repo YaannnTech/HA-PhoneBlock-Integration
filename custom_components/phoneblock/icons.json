@@ -1,0 +1,18 @@
+{
+  "entity": {
+    "sensor": {
+      "blocklist_status": {
+        "default": "mdi:shield-outline",
+        "state": {
+          "current": "mdi:shield-check",
+          "outdated": "mdi:shield-alert-outline",
+          "error": "mdi:shield-alert",
+          "updating": "mdi:shield-sync"
+        }
+      },
+      "last_successful_blocklist_update": {
+        "default": "mdi:cloud-check-outline"
+      }
+    }
+  }
+}
