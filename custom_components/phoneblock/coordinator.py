@@ -12,9 +12,10 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .api import PhoneBlockClient, PhoneBlockError
-from .const import CALL_LIMIT, DOMAIN
+from .const import CALL_LIMIT, DOMAIN, STALE_AFTER
 from .numbers import format_numbers
 
 CALL_FIELDS = (
@@ -32,9 +33,17 @@ _LOGGER = logging.getLogger(__name__)
 FULL_REFRESH_SECONDS = 900
 COUNTER_LIMIT = 200
 BLOCKED_ASSESSMENTS = frozenset({"spam", "spam_list", "blacklist", "name_pattern"})
+ASSESSMENTS = BLOCKED_ASSESSMENTS | {
+    "legitimate",
+    "suspect",
+    "test",
+    "error",
+    "unknown",
+}
 # A problem must last this long across successful status polls before Repairs
 # shows it, so a short drop or two quick polls after an action do not count.
 ISSUE_DELAY_SECONDS = 120
+ERROR_LIMIT = 64
 
 
 def _section(data: dict[str, Any], key: str) -> dict[str, Any]:
@@ -52,7 +61,15 @@ def _integer(data: dict[str, Any], key: str) -> int | None:
     return value if type(value) is int else None
 
 
-def _account_problem(status: dict[str, Any]) -> bool | None:
+def _text(data: dict[str, Any], key: str) -> str | None:
+    value = data.get(key)
+    if not isinstance(value, str):
+        return None
+    return value.strip()[:ERROR_LIMIT].strip() or None
+
+
+def account_problem(status: dict[str, Any]) -> bool | None:
+    """Return True for a missing or rejected token, None when unknown."""
     phoneblock = status["phoneblock"]
     values = (phoneblock["token_set"], phoneblock["token_ok"])
     if False in values:
@@ -62,7 +79,6 @@ def _account_problem(status: dict[str, Any]) -> bool | None:
 
 def _parse_status(status: dict[str, Any]) -> dict[str, Any]:
     phoneblock = _section(status, "phoneblock")
-    phonebook = _section(status, "phonebook")
     sip = _section(status, "sip")
     blocklist = _section(status, "blocklist")
     counters = _section(status, "counters")
@@ -83,8 +99,6 @@ def _parse_status(status: dict[str, Any]) -> dict[str, Any]:
         except (OverflowError, OSError, ValueError):
             pass
     return {
-        "token_set": bool(phoneblock.get("token_set")),
-        "phonebook_available": bool(phonebook.get("available")),
         "dial_prefix": (
             prefix
             if isinstance(prefix, str)
@@ -100,6 +114,8 @@ def _parse_status(status: dict[str, Any]) -> dict[str, Any]:
         "blocklist": {
             "ever_ran": _boolean(blocklist, "ever_ran"),
             "last_ok": _boolean(blocklist, "last_ok"),
+            "running": _boolean(blocklist, "running"),
+            "last_error": _text(blocklist, "last_error"),
             "community_size": _integer(blocklist, "community_size"),
             "personal_size": _integer(blocklist, "personal_size"),
             "last_update": last_update,
@@ -134,6 +150,10 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             hass, 1, f"{DOMAIN}.{entry.entry_id}.counters"
         )
         self.counters: dict[str, int] | None = None
+        self.blocklist_store = Store[dict[str, str]](
+            hass, 1, f"{DOMAIN}.{entry.entry_id}.blocklist"
+        )
+        self.last_blocklist_success: datetime | None = None
         self._closed = False
         self.call_summary: dict[str, Any] = {}
         self._status: dict[str, Any] | None = None
@@ -158,6 +178,24 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_load_counters(self) -> None:
         """Load the counter snapshot before the first refresh."""
         self.counters = await self.store.async_load()
+        stored = await self.blocklist_store.async_load()
+        value = stored.get("last_success") if isinstance(stored, dict) else None
+        try:
+            parsed = datetime.fromisoformat(value) if isinstance(value, str) else None
+        except ValueError:
+            parsed = None
+        if parsed is not None and parsed.tzinfo is not None:
+            self.last_blocklist_success = parsed.astimezone(UTC)
+
+    @property
+    def status(self) -> dict[str, Any] | None:
+        """Return the last parsed status, for diagnostics."""
+        return self._status
+
+    @property
+    def closed(self) -> bool:
+        """Return True once the entry was unloaded."""
+        return self._closed
 
     async def async_close(self) -> None:
         """Stop counting after any running refresh and flush the counters."""
@@ -166,6 +204,40 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._closed = True
             if self.counters is not None:
                 await self.store.async_save(self.counters)
+            if self.last_blocklist_success is not None:
+                await self.blocklist_store.async_save(self._blocklist_data())
+
+    def _blocklist_data(self) -> dict[str, str]:
+        return {"last_success": self.last_blocklist_success.isoformat()}
+
+    def _track_blocklist(self, status: dict[str, Any]) -> None:
+        """Remember the newest observed success and derive the list state."""
+        blocklist = status["blocklist"]
+        attempt = blocklist["last_update"]
+        if (
+            blocklist["ever_ran"] is True
+            and blocklist["last_ok"] is True
+            and blocklist["running"] is not True
+            and attempt is not None
+            and (
+                self.last_blocklist_success is None
+                or attempt > self.last_blocklist_success
+            )
+            and not self._closed
+        ):
+            self.last_blocklist_success = attempt
+            self.blocklist_store.async_delay_save(self._blocklist_data, 30)
+        success = self.last_blocklist_success
+        stale = None if success is None else dt_util.utcnow() - success > STALE_AFTER
+        if blocklist["ever_ran"] is True and blocklist["last_ok"] is False:
+            state = "error"
+        elif stale is None:
+            state = None
+        else:
+            state = "outdated" if stale else "current"
+        blocklist["last_success"] = success
+        blocklist["stale"] = stale
+        blocklist["state"] = state
 
     def invalidate_status(self) -> None:
         """Request fresh action availability after a successful action."""
@@ -208,6 +280,7 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     fetched_at = previous_data["fetched_at"]
                 generation = self._status_generation
                 status = _parse_status(await self.client.status())
+                self._track_blocklist(status)
                 previous_status = self._status
                 if full_fetch:
                     call_rows = [
@@ -280,16 +353,10 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self._full_time = time.monotonic()
                 return data
         except PhoneBlockError as err:
-            if err.code == "access_protection":
-                raise UpdateFailed(
-                    "Turn off access protection in the dongle web UI"
-                ) from err
-            if err.code in {"app_too_old", "device_forbidden"}:
+            if err.code in {"access_protection", "app_too_old", "device_forbidden"}:
                 raise UpdateFailed(
                     translation_domain=DOMAIN, translation_key=err.code
                 ) from err
-            raise UpdateFailed(f"PhoneBlock: {err}") from err
-        except AttributeError as err:
             raise UpdateFailed(f"PhoneBlock: {err}") from err
 
     def _count_calls(self, rows: list[dict[str, Any]]) -> None:
@@ -332,24 +399,13 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     @staticmethod
     def _summarize_calls(rows: list[dict[str, Any]]) -> dict[str, Any]:
-        assessments = {
-            "legitimate",
-            "suspect",
-            "spam",
-            "spam_list",
-            "blacklist",
-            "name_pattern",
-            "test",
-            "error",
-            "unknown",
-        }
         counts: dict[str, int] = {}
         seqs = []
         for row in rows:
             assessment = row.get("assessment")
             key = (
                 assessment
-                if isinstance(assessment, str) and assessment in assessments
+                if isinstance(assessment, str) and assessment in ASSESSMENTS
                 else "unknown"
             )
             counts[key] = counts.get(key, 0) + 1
@@ -365,7 +421,7 @@ class PhoneBlockCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         registered = status["sip"]["registered"]
         conditions = {
             "sip_not_registered": None if registered is None else not registered,
-            "account_problem": _account_problem(status),
+            "account_problem": account_problem(status),
         }
         for key, problem in conditions.items():
             issue_id = f"{key}_{self._entry_id}"

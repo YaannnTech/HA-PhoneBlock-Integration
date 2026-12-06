@@ -36,6 +36,13 @@ class Element {
   getRootNode() { return this.parent ? this.parent.getRootNode() : document; }
   focus() { this.getRootNode().activeElement = this; }
   showModal() { this.modal = true; }
+  attachShadow() {
+    const root = new Element("#shadow-root");
+    root.activeElement = null;
+    root.getRootNode = () => root;
+    this.shadowRoot = root;
+    return root;
+  }
 }
 global.HTMLElement = Element;
 global.document = {
@@ -62,7 +69,8 @@ require("../custom_components/phoneblock/frontend/phoneblock-calls-card.js");
 function find(element, predicate) {
   return [
     ...(predicate(element) ? [element] : []),
-    ...element.children.flatMap((child) => find(child, predicate)),
+    ...[...(element.shadowRoot ? [element.shadowRoot] : []), ...element.children]
+      .flatMap((child) => find(child, predicate)),
   ];
 }
 function rows(card) { return find(card, (item) => item.className === "row"); }
@@ -75,17 +83,37 @@ function time(row) { return details(row).split("|")[0]; }
 function actionButtons(card) {
   return rows(card).flatMap((row) => row.children.filter((item) => item.tag === "button"));
 }
+function connection(data) {
+  return {
+    data,
+    subscriptions: 0,
+    subscribeMessage(callback, message) {
+      this.subscriptions++;
+      this.callback = callback;
+      this.message = message;
+      this.unsubscribed = false;
+      if (this.error) return Promise.reject(this.error);
+      if (this.data) callback(this.data);
+      return Promise.resolve(() => { this.unsubscribed = true; });
+    },
+  };
+}
 function setup(calls, language = "en", config = {}, callService = async () => {}) {
   const card = new Card();
-  card.setConfig({ entity: "sensor.calls", max_rows: 30, ...config });
+  card.setConfig({ max_rows: 30, ...config });
   card.hass = {
     language,
-    states: { "sensor.calls": { state: String(calls.length), attributes: {
-      calls, token_set: true, config_entry_id: "entry",
-    } } },
+    connection: connection({
+      available: true, calls, token_set: true, config_entry_id: "entry",
+    }),
     callService,
   };
   return card;
+}
+function push(card, changes) {
+  const target = card._hass.connection;
+  target.data = { ...target.data, ...changes };
+  target.callback(target.data);
 }
 function key(dialog, keyName, target = dialog.getRootNode().activeElement) {
   const event = {
@@ -151,8 +179,8 @@ async function main() {
         unknown ? "name secondary unknown" : "name secondary");
     }
     assert.equal(find(card, (item) => item.className?.includes("badge")).length, 0);
-    assert.match(card.children[0].children[0].textContent, /var\(--error-color\)/);
-    assert.match(card.children[0].children[0].textContent, /var\(--success-color\)/);
+    assert.match(card.shadowRoot.children[0].children[0].textContent, /var\(--error-color\)/);
+    assert.match(card.shadowRoot.children[0].children[0].textContent, /var\(--success-color\)/);
   }
 
   const callers = setup([
@@ -189,8 +217,9 @@ async function main() {
     ["name contact", "\u00a0SPAM: Sales"],
   ]);
   assert.equal(find(rows(callers)[1], (item) => item.className?.includes("badge")).length, 0);
-  assert.match(callers.children[0].children[0].textContent, /text-overflow: ellipsis/);
-  assert.match(callers.children[0].children[0].textContent, /button \{ flex: none; min-height: 44px/);
+  assert.match(callers.shadowRoot.children[0].children[0].textContent, /text-overflow: ellipsis/);
+  assert.match(callers.shadowRoot.children[0].children[0].textContent,
+    /button \{ flex: none; min-height: 44px/);
 
   const realNow = Date.now;
   const now = new Date(2025, 2, 31, 12, 30).getTime();
@@ -254,11 +283,11 @@ async function main() {
     const card = setup([{ epoch_s: matrixDate.getTime() / 1000 }], language);
     for (const dateFormat of Object.keys(dateExpected)) {
       for (const timeFormat of Object.keys(timeExpected)) {
-        const previous = card.children[0];
+        const previous = card.shadowRoot.children[0];
         card.hass = { ...card._hass, config: { time_zone: "UTC" }, locale: {
           language, date_format: dateFormat, time_format: timeFormat, time_zone: "server",
         } };
-        assert.notEqual(card.children[0], previous);
+        assert.notEqual(card.shadowRoot.children[0], previous);
         assert.equal(time(rows(card)[0]),
           `${dateExpected[dateFormat]} ${timeExpected[timeFormat]}`);
       }
@@ -314,29 +343,23 @@ async function main() {
   anchored.hass = { ...anchored._hass,
     locale: { time_format: "24", time_zone: "server" } };
   assert.equal(time(rows(anchored)[0]), "today 11:58");
-  anchored.hass = { ...anchored._hass, states: { "sensor.calls": {
-    ...anchored._hass.states["sensor.calls"], last_updated: "2025-03-31T12:04:00Z",
-  } } };
+  Date.now = () => Date.parse("2025-03-31T12:04:00Z");
+  push(anchored, {});
   assert.equal(time(rows(anchored)[0]), "today 12:02");
-  anchored.hass = { ...anchored._hass, states: { "sensor.calls": {
-    ...anchored._hass.states["sensor.calls"], last_updated: "2025-03-31T12:05:00Z",
-    attributes: { ...anchored._hass.states["sensor.calls"].attributes,
-      fetched_at: Date.parse("2025-03-31T12:00:00Z") / 1000 },
-  } } };
+  Date.now = () => Date.parse("2025-03-31T12:05:00Z");
+  push(anchored, { fetched_at: Date.parse("2025-03-31T12:00:00Z") / 1000 });
   assert.equal(time(rows(anchored)[0]), "today 11:58");
-  anchored.hass = { ...anchored._hass, states: { "sensor.calls": {
-    ...anchored._hass.states["sensor.calls"], last_updated: "2025-03-31T12:10:00Z",
-    attributes: { ...anchored._hass.states["sensor.calls"].attributes, token_set: false },
-  } } };
+  Date.now = () => Date.parse("2025-03-31T12:10:00Z");
+  push(anchored, { token_set: false });
   assert.equal(time(rows(anchored)[0]), "today 11:58");
   Date.now = () => Date.parse("2025-03-31T00:30:00Z");
   const zoned = setup([{ epoch_s: Date.parse("2025-03-30T23:30:00Z") / 1000 }]);
   zoned.hass = { ...zoned._hass, config: { time_zone: "America/Los_Angeles" },
     locale: { language: "en", time_format: "24", time_zone: "server" } };
   assert.equal(time(rows(zoned)[0]), "today 16:30");
-  const beforeZoneChange = zoned.children[0];
+  const beforeZoneChange = zoned.shadowRoot.children[0];
   zoned.hass = { ...zoned._hass, config: { time_zone: "Europe/Berlin" } };
-  assert.notEqual(zoned.children[0], beforeZoneChange);
+  assert.notEqual(zoned.shadowRoot.children[0], beforeZoneChange);
   assert.equal(time(rows(zoned)[0]), "today 01:30");
   zoned.hass = { ...zoned._hass, config: { time_zone: "UTC" } };
   assert.equal(time(rows(zoned)[0]), "yesterday 23:30");
@@ -379,7 +402,7 @@ async function main() {
   assert.equal(card._dialog.attributes.role, "dialog");
   assert.equal(card._dialog.attributes["aria-modal"], "true");
   assert.equal(card._dialog.attributes["aria-label"], "Report this number as spam: +49 123?");
-  assert.equal(document.activeElement, dialogButtons(card)[0]);
+  assert.equal(card.shadowRoot.activeElement, dialogButtons(card)[0]);
   assert.equal(dialogButtons(card)[0].textContent, "Cancel");
   assert.equal(key(card._dialog, "Enter", card._dialog).prevented, true);
   assert.equal(actions.length, 0);
@@ -419,7 +442,7 @@ async function main() {
     } else {
       assert.match(dialog.attributes["aria-label"], /whitelist/i);
     }
-    assert.equal(document.activeElement, dialogButtons(test)[0]);
+    assert.equal(test.shadowRoot.activeElement, dialogButtons(test)[0]);
     key(dialog, "Enter");
     assert.equal(actions.length, 2);
     await Promise.resolve();
@@ -454,15 +477,14 @@ async function main() {
   legacy._dialog.emit("opened");
   key(legacy._dialog, "Escape");
   haDialogDefined = false;
-  card._hass.states["sensor.calls"].attributes.token_set = false;
-  card.render();
+  push(card, { token_set: false });
   assert.equal(actionButtons(card).length, 0);
-  assert.throws(() => card.setConfig({ entity: "sensor.calls", test_mode: "true" }));
-  assert.throws(() => card.setConfig({ entity: "sensor.calls", max_rows: 0 }));
+  assert.throws(() => card.setConfig({ test_mode: "true" }));
+  assert.throws(() => card.setConfig({ max_rows: 0 }));
   for (const value of [0, -1, 1.5, "2"]) {
-    assert.throws(() => card.setConfig({ entity: "sensor.calls", visible_rows: value }));
+    assert.throws(() => card.setConfig({ visible_rows: value }));
   }
-  assert.throws(() => card.setConfig({ entity: "sensor.calls", hide_title: "true" }));
+  assert.throws(() => card.setConfig({ hide_title: "true" }));
   const many = Array.from({ length: 15 }, (_, i) => ({
     number: String(100 + i), assessment: "unknown",
   }));
@@ -471,7 +493,7 @@ async function main() {
   assert.equal(scroll.style.height, "240px");
   assert.equal(rows(layout).length, 12);
   assert.equal(find(layout, (item) => item.className === "title").length, 0);
-  assert.match(layout.children[0].children[0].textContent, /overflow-y: auto/);
+  assert.match(layout.shadowRoot.children[0].children[0].textContent, /overflow-y: auto/);
   let observer;
   global.ResizeObserver = class {
     constructor(callback) { this.callback = callback; this.observed = []; observer = this; }
@@ -525,20 +547,20 @@ async function main() {
   delete document.fonts;
   delete global.ResizeObserver;
   actionButtons(layout)[0].emit("click");
-  assert.equal(layout._dialog.parent, layout);
+  assert.equal(layout._dialog.parent, layout.shadowRoot);
   key(layout._dialog, "Escape");
   const noScroll = setup(many, "en", { max_rows: 10, title: "Custom" });
   assert.equal(find(noScroll, (item) => item.className === "rows-scroll").length, 0);
   assert.equal(find(noScroll, (item) => item.className === "title")[0].textContent, "Custom");
   assert.equal(rows(noScroll).length, 10);
   const defaults = new Card();
-  defaults.setConfig({ entity: "sensor.calls" });
+  defaults.setConfig({});
   defaults.hass = noScroll._hass;
   assert.equal(rows(defaults).length, 10);
   const localeCard = setup([{ epoch_s: 1735732800 }], "en");
-  const original = localeCard.children[0];
+  const original = localeCard.shadowRoot.children[0];
   localeCard.hass = { ...localeCard._hass, locale: { language: "de-DE" } };
-  assert.notEqual(localeCard.children[0], original);
+  assert.notEqual(localeCard.shadowRoot.children[0], original);
 
   let resolve;
   let requests = 0;
@@ -554,7 +576,7 @@ async function main() {
   assert.equal(actionButtons(pending)[0].disabled, true);
   actionButtons(pending)[0].emit("click");
   assert.equal(requests, 1);
-  pending.setConfig({ entity: "sensor.calls", title: "Calls" });
+  pending.setConfig({ title: "Calls" });
   assert.equal(actionButtons(pending)[0].disabled, true);
   resolve();
   await Promise.resolve();
@@ -568,19 +590,14 @@ async function main() {
   trigger.focus();
   trigger.emit("click");
   key(focusCard._dialog, "Escape", focusCard._dialog);
-  assert.equal(shadowRoot.activeElement, trigger);
+  assert.equal(focusCard.shadowRoot.activeElement, trigger);
   trigger.emit("click");
   focusCard.hass = { ...focusCard._hass, language: "de" };
   key(focusCard._dialog, "Escape", focusCard._dialog);
   assert.notEqual(actionButtons(focusCard)[0], trigger);
-  assert.equal(shadowRoot.activeElement, actionButtons(focusCard)[0]);
+  assert.equal(focusCard.shadowRoot.activeElement, actionButtons(focusCard)[0]);
   actionButtons(focusCard)[0].emit("click");
-  focusCard.hass = { ...focusCard._hass, states: { "sensor.calls": {
-    ...focusCard._hass.states["sensor.calls"], attributes: {
-      ...focusCard._hass.states["sensor.calls"].attributes,
-      calls: [{ number: "+49123", assessment: "spam" }],
-    },
-  } } };
+  push(focusCard, { calls: [{ number: "+49123", assessment: "spam" }] });
   key(focusCard._dialog, "Escape", focusCard._dialog);
   assert.equal(shadowRoot.activeElement, focusCard);
   assert.equal(focusCard.attributes.tabindex, "-1");
@@ -590,14 +607,57 @@ async function main() {
   ]);
   mixed.getRootNode = () => shadowRoot;
   actionButtons(mixed)[1].emit("click");
-  mixed.hass = { ...mixed._hass, states: { "sensor.calls": {
-    ...mixed._hass.states["sensor.calls"], attributes: {
-      ...mixed._hass.states["sensor.calls"].attributes,
-      calls: [{ number: "+49123", assessment: "spam" },
-        { number: "+49123", assessment: "unknown" }],
-    },
-  } } };
+  push(mixed, { calls: [{ number: "+49123", assessment: "spam" },
+    { number: "+49123", assessment: "unknown" }] });
   key(mixed._dialog, "Escape", mixed._dialog);
-  assert.equal(shadowRoot.activeElement, actionButtons(mixed)[0]);
+  assert.equal(mixed.shadowRoot.activeElement, actionButtons(mixed)[0]);
+
+  // Data comes from the subscription, not from an entity.
+  const message = (card) => find(card, (item) => item.className === "message")[0]?.textContent;
+  const sub = setup([{ number: "+49123", assessment: "unknown" }]);
+  const link = sub._hass.connection;
+  assert.deepEqual(link.message, { type: "phoneblock/calls/subscribe" });
+  assert.equal(link.subscriptions, 1);
+  sub.hass = { ...sub._hass, language: "en" };
+  assert.equal(link.subscriptions, 1);
+  push(sub, { available: false });
+  assert.equal(message(sub), "Unavailable");
+  push(sub, { available: true });
+  assert.equal(rows(sub).length, 1);
+  sub.setConfig({ max_rows: 30, device: "device-1" });
+  assert.equal(link.subscriptions, 2);
+  assert.deepEqual(link.message,
+    { type: "phoneblock/calls/subscribe", device_id: "device-1" });
+  await Promise.resolve();
+  sub.disconnectedCallback();
+  await Promise.resolve();
+  assert.equal(link.unsubscribed, true);
+  sub.connectedCallback();
+  assert.equal(link.subscriptions, 3);
+  const stale = link.callback;
+  sub.setConfig({ max_rows: 30 });
+  stale({ available: true, calls: [], token_set: true });
+  assert.equal(rows(sub).length, 1);
+  assert.throws(() => sub.setConfig({ device: 5 }));
+  assert.deepEqual(Card.getStubConfig(), { max_rows: 10 });
+  document.documentElement = { lang: "en" };
+  assert.deepEqual(Card.getConfigForm().schema[0],
+    { name: "device", selector: { device: { integration: "phoneblock" } } });
+
+  const waiting = new Card();
+  waiting.setConfig({});
+  waiting.hass = { language: "de", connection: connection(null) };
+  assert.equal(message(waiting), "Wird geladen \u2026");
+  for (const [code, text] of [["device_required",
+    "Choose a PhoneBlock device in the card settings"], ["not_found", "Unavailable"]]) {
+    const failing = new Card();
+    failing.setConfig({});
+    const link = connection(null);
+    link.error = { code };
+    failing.hass = { language: "en", connection: link };
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(message(failing), text);
+  }
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

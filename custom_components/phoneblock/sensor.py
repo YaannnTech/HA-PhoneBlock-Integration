@@ -1,6 +1,7 @@
 """PhoneBlock call and status sensors."""
 
 from datetime import UTC, datetime
+from typing import ClassVar
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -22,8 +23,8 @@ async def async_setup_entry(
     """Add the call and status sensors."""
     async_add_entities(
         [
-            CallsSensor(entry.runtime_data, entry),
             LastCallSensor(entry.runtime_data, entry),
+            BlocklistUpdateSensor(entry.runtime_data, entry),
         ]
         + [
             StatusSensor(entry.runtime_data, entry, key, section, field)
@@ -42,33 +43,6 @@ async def async_setup_entry(
             )
         ]
     )
-
-
-class CallsSensor(PhoneBlockEntity, SensorEntity):
-    """Expose the count and a bounded list of recent calls."""
-
-    _unrecorded_attributes = frozenset({"calls"})
-
-    def __init__(self, coordinator: PhoneBlockCoordinator, entry: ConfigEntry) -> None:
-        """Initialize the call sensor."""
-        super().__init__(coordinator, entry, "calls")
-        self._entry_id = entry.entry_id
-
-    @property
-    def native_value(self) -> int:
-        """Return the number of listed calls."""
-        return self.coordinator.data["total"]
-
-    @property
-    def extra_state_attributes(self) -> dict:
-        """Expose the bounded card data without recording call details."""
-        return {
-            "calls": self.coordinator.data["calls"],
-            "fetched_at": self.coordinator.data["fetched_at"],
-            "token_set": self.coordinator.data["token_set"],
-            "phonebook_available": self.coordinator.data["phonebook_available"],
-            "config_entry_id": self._entry_id,
-        }
 
 
 class StatusSensor(PhoneBlockEntity, SensorEntity):
@@ -136,3 +110,33 @@ class LastCallSensor(PhoneBlockEntity, SensorEntity):
             ),
             "config_entry_id": self._entry_id,
         }
+
+
+class BlocklistUpdateSensor(PhoneBlockEntity, SensorEntity):
+    """Summarize how current the blocklist is."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_options: ClassVar[list[str]] = ["current", "outdated", "error"]
+
+    def __init__(self, coordinator: PhoneBlockCoordinator, entry: ConfigEntry) -> None:
+        """Initialize the blocklist status sensor."""
+        super().__init__(coordinator, entry, "blocklist_update")
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the derived blocklist state."""
+        return self.coordinator.data["blocklist"]["state"]
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        """Expose the last successful update and any error text."""
+        blocklist = self.coordinator.data["blocklist"]
+        attributes = {"last_update": _iso(blocklist["last_success"])}
+        if blocklist["last_error"] is not None:
+            attributes["last_error"] = blocklist["last_error"]
+        return attributes
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None

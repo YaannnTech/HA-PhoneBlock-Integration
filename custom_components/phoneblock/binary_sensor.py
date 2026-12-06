@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .coordinator import PhoneBlockCoordinator, _account_problem
+from .coordinator import PhoneBlockCoordinator, account_problem
 from .entity import PhoneBlockEntity
 
 
@@ -20,7 +20,7 @@ async def async_setup_entry(
     async_add_entities(
         [
             StatusBinarySensor(entry.runtime_data, entry, key)
-            for key in ("sip_registration", "account", "blocklist_update")
+            for key in ("sip_registration", "account")
         ]
     )
 
@@ -34,10 +34,8 @@ class StatusBinarySensor(PhoneBlockEntity, BinarySensorEntity):
         """Initialize the binary sensor."""
         super().__init__(coordinator, entry, key)
         self._key = key
-        if key == "sip_registration":
-            self._attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
-        else:
-            self._attr_device_class = BinarySensorDeviceClass.PROBLEM
+        self._attr_device_class = BinarySensorDeviceClass.PROBLEM
+        if key != "sip_registration":
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
     @property
@@ -45,11 +43,6 @@ class StatusBinarySensor(PhoneBlockEntity, BinarySensorEntity):
         """Return the status condition, or unknown for incomplete data."""
         data = self.coordinator.data
         if self._key == "sip_registration":
-            return data["sip"]["registered"]
-        if self._key == "account":
-            return _account_problem(data)
-        ever_ran = data["blocklist"]["ever_ran"]
-        last_ok = data["blocklist"]["last_ok"]
-        if ever_ran is None or last_ok is None:
-            return None
-        return ever_ran and not last_ok
+            registered = data["sip"]["registered"]
+            return None if registered is None else not registered
+        return account_problem(data)

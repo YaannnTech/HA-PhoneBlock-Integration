@@ -82,8 +82,8 @@ what PhoneBlock did and let you rate calls from Home Assistant.
 
 **The integration**, in Home Assistant:
 
-- Provides sensors for the recent calls, the last call and call counters (all
-  time and current session, like the PhoneBlock web UI).
+- Provides a Last call sensor for automations and call counters (all time and
+  current session, like the PhoneBlock web UI).
 - Shows the SIP registration, account and blocklist status, and raises Repairs
   warnings for SIP and account problems.
 - Offers Spam and Whitelist actions for scripts and automations.
@@ -138,6 +138,11 @@ Docker container or Linux, choose `Device on the network` and enter the
 `Host or IP address, optionally with port` of its web UI. Afterwards, a
 PhoneBlock device with its sensors appears under Settings > Devices & services.
 
+If the device gets a new address later, choose `Reconfigure` in the
+integration's menu (three dots) and enter it there. For the app,
+`Reconfigure` finds the app again, for example after it was reinstalled. The
+entities, their history and the all-time counters stay.
+
 ### 4. Add the card to a dashboard
 
 Open a dashboard, edit it, add a card and search for `PhoneBlock Recent Calls`.
@@ -153,16 +158,16 @@ call PhoneBlock let through. See [Notification blueprint](#notification-blueprin
 ## Entities
 
 All entities belong to one PhoneBlock device. Status values that are mainly
-useful for troubleshooting are in its Diagnostic section.
+useful for troubleshooting are in its Diagnostic section. The entities have
+icons that reflect their purpose and, for some entities, their state.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/device-light.png">
-  <img src="docs/device-dark.png" alt="PhoneBlock device entities" width="752">
+  <img src="docs/device-dark.png" alt="PhoneBlock device entities" width="768">
 </picture>
 
 | Entity | Type | Meaning |
 | --- | --- | --- |
-| Calls | Sensor | Number of listed calls, with recent calls as attributes. |
 | Calls (all time) | Sensor | Counted calls, excluding test calls. |
 | Spam blocked (all time) | Sensor | Counted calls blocked by PhoneBlock. |
 | Legitimate (all time) | Sensor | Unblocked calls, excluding errors and tests. |
@@ -172,12 +177,29 @@ useful for troubleshooting are in its Diagnostic section.
 | Legitimate (session) | Diagnostic sensor | Legitimate since last restart or reset. |
 | Errors (session) | Diagnostic sensor | Errors since last restart or reset. |
 | Last call | Timestamp sensor | Newest call time and details for automations. |
-| Community blocklist | Sensor | Number of entries in the community blocklist. |
-| Personal blocklist | Sensor | Number of entries in the personal blocklist. |
-| Last blocklist check | Timestamp sensor | Time of the last blocklist sync attempt. |
-| SIP registration | Binary sensor | On while registered with the router. |
-| Account | Binary sensor | On when no account is linked or it is rejected. |
-| Blocklist update | Binary sensor | On when the last blocklist update failed. |
+| Community blocklist | Diagnostic sensor | Number of entries in the community blocklist. |
+| Personal blocklist | Diagnostic sensor | Number of entries in the personal blocklist. |
+| Last blocklist check | Diagnostic timestamp sensor | Time of the last blocklist sync attempt. |
+| Blocklist update | Diagnostic sensor | Current, Outdated or Error, with the last update time and any error as attributes. |
+| SIP registration | Problem binary sensor | OK when registered; Problem when not registered. |
+| Account | Diagnostic problem binary sensor | OK when an account is linked and accepted; Problem when not. |
+
+### Blocklist update
+
+PhoneBlock syncs the blocklist once a day. The Blocklist update sensor shows
+Error when the last attempt failed, Outdated when the last known success is
+more than 26 hours old, and Current when it is no older than 26 hours. It is
+unknown if no success is known and no failure is reported. The `last_update`
+attribute holds the time of the last successful update (`None` when none is
+known). The `last_error` attribute is only present while the last attempt
+failed and holds its error message. The time of the last attempt is the Last
+blocklist check sensor. A running sync does not change this logic.
+
+Limits: PhoneBlock does not report the age of the list. The integration only
+knows successes it saw while polling, and remembers the newest one across Home
+Assistant restarts. After a PhoneBlock restart, PhoneBlock forgets its last
+sync until the next daily run. Without a stored success, the status stays
+unknown until the integration sees a success or a failed attempt.
 
 ### Last call
 
@@ -230,7 +252,6 @@ visual editor, or add it manually with YAML:
 
 ```yaml
 type: custom:phoneblock-calls-card
-entity: sensor.phoneblock_calls
 max_rows: 10
 visible_rows: 5
 hide_title: false
@@ -240,7 +261,7 @@ test_mode: false
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `entity` | Entity | Required | PhoneBlock calls sensor to display. |
+| `device` | Device | Unset | PhoneBlock device; leave unset when only one is set up. |
 | `title` | String | `PhoneBlock: Recent Calls` | Card title. |
 | `hide_title` | Boolean | `false` | Hide the title when true. |
 | `max_rows` | Integer | `10` | Maximum number of calls displayed. |
@@ -248,6 +269,11 @@ test_mode: false
 | `test_mode` | Boolean | `false` | Try confirmation without sending ratings. |
 
 The default title is localized, for example `PhoneBlock: Letzte Anrufe` in German.
+
+The card needs no entity. It gets the recent calls directly from the
+integration over Home Assistant's own connection to the browser, and updates
+when the call list changes. With more than one PhoneBlock, choose the device in
+the card; otherwise the card asks for it.
 
 Each row shows the caller name when available or PhoneBlock's verdict, with
 the time and number below. A status symbol in front marks contacts (check),
@@ -264,11 +290,113 @@ With `test_mode: true`, the card exercises the confirmation dialog without
 sending a rating. Dates and times follow the Home Assistant profile settings,
 with two-digit date and time components. Today and yesterday use localized labels.
 
+### Example dashboard
+
+A dashboard view with the card next to the counters and status entities. The
+calls in the picture are made up; the counters are real.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/dashboard-light.png">
+  <img src="docs/dashboard-dark.png" alt="PhoneBlock dashboard view" width="768">
+</picture>
+
+<details>
+<summary>YAML of this view</summary>
+
+To use it, edit a dashboard, add a view, choose `Edit in YAML` in the three
+dots menu of the view settings, and replace the content. The entity IDs are the
+ones a new setup gets; check yours under Settings > Devices & services.
+
+```yaml
+type: sections
+title: PhoneBlock
+path: phoneblock
+max_columns: 4
+sections:
+  - type: grid
+    cards:
+      - type: heading
+        heading: Recent calls
+        icon: mdi:phone-log
+      - type: custom:phoneblock-calls-card
+        hide_title: true
+        max_rows: 50
+        visible_rows: 10
+  - type: grid
+    cards:
+      - type: heading
+        heading: All time
+        icon: mdi:counter
+      - type: tile
+        entity: sensor.phoneblock_calls_all_time
+        name: Calls
+      - type: tile
+        entity: sensor.phoneblock_spam_blocked_all_time
+        name: Spam blocked
+        color: red
+      - type: tile
+        entity: sensor.phoneblock_legitimate_all_time
+        name: Legitimate
+        color: green
+      - type: tile
+        entity: sensor.phoneblock_errors_all_time
+        name: Errors
+        color: orange
+      - type: heading
+        heading: Since restart
+        icon: mdi:restart
+      - type: tile
+        entity: sensor.phoneblock_calls_session
+        name: Calls
+      - type: tile
+        entity: sensor.phoneblock_spam_blocked_session
+        name: Spam blocked
+        color: red
+      - type: tile
+        entity: sensor.phoneblock_legitimate_session
+        name: Legitimate
+        color: green
+      - type: tile
+        entity: sensor.phoneblock_errors_session
+        name: Errors
+        color: orange
+      - type: heading
+        heading: Status
+        icon: mdi:information-outline
+      - type: tile
+        entity: binary_sensor.phoneblock_sip_registration
+        name: SIP registration
+      - type: tile
+        entity: binary_sensor.phoneblock_account
+        name: Account
+      - type: tile
+        entity: sensor.phoneblock_last_call
+        name: Last call
+      - type: tile
+        entity: sensor.phoneblock_blocklist_update
+        name: Blocklist update
+      - type: heading
+        heading: Blocklists
+        icon: mdi:playlist-remove
+      - type: tile
+        entity: sensor.phoneblock_community_blocklist
+        name: Community
+      - type: tile
+        entity: sensor.phoneblock_personal_blocklist
+        name: Personal
+      - type: tile
+        entity: sensor.phoneblock_last_blocklist_check
+        name: Last check
+```
+
+</details>
+
 ## Actions
 
 The `phoneblock.report_spam` and `phoneblock.mark_not_spam` services accept a
-required `number` and an optional `config_entry_id`. Specify the entry ID when
-more than one PhoneBlock entry is active. The card's buttons send the number as
+required `number` and an optional `config_entry_id`. In the action editor, the
+`PhoneBlock` field picks the entry from a list; leave it empty when only one
+PhoneBlock is set up. The card's buttons send the number as
 PhoneBlock reported it; a service call sends the number it is given.
 
 Example script with a number field:
@@ -328,11 +456,10 @@ addresses and URLs are removed.
 Home Assistant raises a warning if SIP registration or the PhoneBlock account
 has a problem in successful status polls for at least two minutes. The warning
 clears on recovery and names the affected entry.
-Rating actions need an account linked in the PhoneBlock web UI.
 
 ## Troubleshooting
 
-- `Turn off access protection in the dongle web UI.` The sign-in
+- `Turn off access protection in the PhoneBlock web UI.` The sign-in
   protection of PhoneBlock is on; turn it off in its web UI.
 - `Update the PhoneBlock app to 2.0.2.2 or newer.` Update the app.
 - `The PhoneBlock app was not found.` Check that it is installed and available
@@ -340,6 +467,8 @@ Rating actions need an account linked in the PhoneBlock web UI.
 - `The dongle refused the network client.` The device returned HTTP 403.
 - `Cannot connect to PhoneBlock.` Check the device connection.
 - `Cannot connect to PhoneBlock or the Supervisor.` Check Supervisor access.
+- The device has a new address. Choose `Reconfigure` in the integration's
+  menu and enter it.
 - The card shows an old version. Reload the integration and browser page.
 
 ## Security
@@ -350,8 +479,10 @@ clients that can reach it, including rating requests. Restrict network access
 to trusted devices and Home Assistant access to trusted users.
 
 Software on the Home Assistant host can call the app's four local API endpoints
-without Ingress authentication. Recent call details are exposed as sensor
-attributes to Home Assistant users who can read the sensor.
+without Ingress authentication. The newest call's details are attributes of
+the Last call sensor, readable by Home Assistant users who can read the sensor,
+and kept in its history. The recent call list goes to any logged-in Home
+Assistant user whose dashboard shows the card; it is not stored.
 
 ## Roadmap
 
