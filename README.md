@@ -6,9 +6,103 @@ It shows your calls in Home Assistant and lets you mark them as Spam or add
 them to the Whitelist.
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/card-light.png">
-  <img src="docs/card-dark.png" alt="PhoneBlock Recent Calls card" width="480">
+  <source media="(prefers-color-scheme: light)" srcset="docs/dashboard-light.png">
+  <img src="docs/dashboard-dark.png" alt="PhoneBlock dashboard view" width="768">
 </picture>
+
+Shown here: A dashboard view with the card next to the counters and status
+entities (the phone numbers in the picture are made up).
+
+<details>
+<summary>YAML of this view</summary>
+
+To use it, edit a dashboard, add a view, choose `Edit in YAML` in the three
+dots menu of the view settings, and replace the content. The entity IDs are the
+ones a new setup gets; check yours under Settings > Devices & services.
+
+```yaml
+type: sections
+title: PhoneBlock
+path: phoneblock
+max_columns: 4
+sections:
+  - type: grid
+    cards:
+      - type: heading
+        heading: Recent calls
+        icon: mdi:phone-log
+      - type: custom:phoneblock-calls-card
+        hide_title: true
+        max_rows: 50
+        visible_rows: 10
+  - type: grid
+    cards:
+      - type: heading
+        heading: All time
+        icon: mdi:counter
+      - type: tile
+        entity: sensor.phoneblock_calls_all_time
+        name: Calls
+      - type: tile
+        entity: sensor.phoneblock_spam_blocked_all_time
+        name: Spam blocked
+        color: red
+      - type: tile
+        entity: sensor.phoneblock_legitimate_all_time
+        name: Legitimate
+        color: green
+      - type: tile
+        entity: sensor.phoneblock_errors_all_time
+        name: Errors
+        color: orange
+      - type: heading
+        heading: Since restart
+        icon: mdi:restart
+      - type: tile
+        entity: sensor.phoneblock_calls_session
+        name: Calls
+      - type: tile
+        entity: sensor.phoneblock_spam_blocked_session
+        name: Spam blocked
+        color: red
+      - type: tile
+        entity: sensor.phoneblock_legitimate_session
+        name: Legitimate
+        color: green
+      - type: tile
+        entity: sensor.phoneblock_errors_session
+        name: Errors
+        color: orange
+      - type: heading
+        heading: Status
+        icon: mdi:information-outline
+      - type: tile
+        entity: binary_sensor.phoneblock_sip_registration
+        name: SIP registration
+      - type: tile
+        entity: binary_sensor.phoneblock_account
+        name: Account
+      - type: tile
+        entity: sensor.phoneblock_last_call
+        name: Last call
+      - type: tile
+        entity: sensor.phoneblock_blocklist_update
+        name: Blocklist update
+      - type: heading
+        heading: Blocklists
+        icon: mdi:playlist-remove
+      - type: tile
+        entity: sensor.phoneblock_community_blocklist
+        name: Community
+      - type: tile
+        entity: sensor.phoneblock_personal_blocklist
+        name: Personal
+      - type: tile
+        entity: sensor.phoneblock_last_blocklist_check
+        name: Last check
+```
+
+</details>
 
 ## Contents
 
@@ -247,6 +341,11 @@ stat_type: change
 
 ## The card
 
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/card-light.png">
+  <img src="docs/card-dark.png" alt="PhoneBlock Recent Calls card" width="480">
+</picture>
+
 Add `PhoneBlock Recent Calls` from the card picker and configure it with the
 visual editor, or add it manually with YAML:
 
@@ -289,107 +388,6 @@ Selecting an action opens a confirmation dialog with `Cancel` focused by default
 With `test_mode: true`, the card exercises the confirmation dialog without
 sending a rating. Dates and times follow the Home Assistant profile settings,
 with two-digit date and time components. Today and yesterday use localized labels.
-
-### Example dashboard
-
-A dashboard view with the card next to the counters and status entities. The
-calls in the picture are made up; the counters are real.
-
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/dashboard-light.png">
-  <img src="docs/dashboard-dark.png" alt="PhoneBlock dashboard view" width="768">
-</picture>
-
-<details>
-<summary>YAML of this view</summary>
-
-To use it, edit a dashboard, add a view, choose `Edit in YAML` in the three
-dots menu of the view settings, and replace the content. The entity IDs are the
-ones a new setup gets; check yours under Settings > Devices & services.
-
-```yaml
-type: sections
-title: PhoneBlock
-path: phoneblock
-max_columns: 4
-sections:
-  - type: grid
-    cards:
-      - type: heading
-        heading: Recent calls
-        icon: mdi:phone-log
-      - type: custom:phoneblock-calls-card
-        hide_title: true
-        max_rows: 50
-        visible_rows: 10
-  - type: grid
-    cards:
-      - type: heading
-        heading: All time
-        icon: mdi:counter
-      - type: tile
-        entity: sensor.phoneblock_calls_all_time
-        name: Calls
-      - type: tile
-        entity: sensor.phoneblock_spam_blocked_all_time
-        name: Spam blocked
-        color: red
-      - type: tile
-        entity: sensor.phoneblock_legitimate_all_time
-        name: Legitimate
-        color: green
-      - type: tile
-        entity: sensor.phoneblock_errors_all_time
-        name: Errors
-        color: orange
-      - type: heading
-        heading: Since restart
-        icon: mdi:restart
-      - type: tile
-        entity: sensor.phoneblock_calls_session
-        name: Calls
-      - type: tile
-        entity: sensor.phoneblock_spam_blocked_session
-        name: Spam blocked
-        color: red
-      - type: tile
-        entity: sensor.phoneblock_legitimate_session
-        name: Legitimate
-        color: green
-      - type: tile
-        entity: sensor.phoneblock_errors_session
-        name: Errors
-        color: orange
-      - type: heading
-        heading: Status
-        icon: mdi:information-outline
-      - type: tile
-        entity: binary_sensor.phoneblock_sip_registration
-        name: SIP registration
-      - type: tile
-        entity: binary_sensor.phoneblock_account
-        name: Account
-      - type: tile
-        entity: sensor.phoneblock_last_call
-        name: Last call
-      - type: tile
-        entity: sensor.phoneblock_blocklist_update
-        name: Blocklist update
-      - type: heading
-        heading: Blocklists
-        icon: mdi:playlist-remove
-      - type: tile
-        entity: sensor.phoneblock_community_blocklist
-        name: Community
-      - type: tile
-        entity: sensor.phoneblock_personal_blocklist
-        name: Personal
-      - type: tile
-        entity: sensor.phoneblock_last_blocklist_check
-        name: Last check
-```
-
-</details>
 
 ## Actions
 
