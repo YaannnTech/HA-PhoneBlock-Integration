@@ -1,6 +1,7 @@
 """PhoneBlock call and status sensors."""
 
 from datetime import UTC, datetime
+from typing import ClassVar
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -144,7 +145,7 @@ class BlocklistStatusSensor(PhoneBlockEntity, SensorEntity):
     """Summarize how current the blocklist is."""
 
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = ["current", "outdated", "error", "updating"]
+    _attr_options: ClassVar[list[str]] = ["current", "outdated", "error", "updating"]
 
     def __init__(self, coordinator: PhoneBlockCoordinator, entry: ConfigEntry) -> None:
         """Initialize the blocklist status sensor."""
