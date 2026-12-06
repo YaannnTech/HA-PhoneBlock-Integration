@@ -7,6 +7,9 @@
 - Adds a Last call sensor for automations and redacted diagnostics.
 - Adds SIP, account and blocklist status entities and firmware version
   information.
+- Adds a Blocklist status sensor (Current, Outdated, Error, Updating) and a
+  Last successful blocklist update sensor. The Blocklist update problem sensor
+  is also on when the last known success is over 26 hours old.
 - Adds Repairs warnings for persistent SIP registration and account problems.
 - Reads the dongle status every 60 seconds instead of every 10 minutes.
 - Ships the PhoneBlock icon for the integration and device pages.

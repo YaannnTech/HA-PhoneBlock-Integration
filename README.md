@@ -175,9 +175,25 @@ useful for troubleshooting are in its Diagnostic section.
 | Community blocklist | Sensor | Number of entries in the community blocklist. |
 | Personal blocklist | Sensor | Number of entries in the personal blocklist. |
 | Last blocklist check | Timestamp sensor | Time of the last blocklist sync attempt. |
+| Last successful blocklist update | Timestamp sensor | Time of the last successful sync the integration observed. |
+| Blocklist status | Sensor | Current, Outdated, Error or Updating. |
 | SIP registration | Binary sensor | On while registered with the router. |
 | Account | Binary sensor | On when no account is linked or it is rejected. |
-| Blocklist update | Binary sensor | On when the last blocklist update failed. |
+| Blocklist update | Binary sensor | On when the last update failed or the last known success is over 26 hours old. |
+
+### Blocklist status
+
+PhoneBlock syncs the blocklist once a day. The Blocklist status sensor shows
+Updating while a sync runs, Error when the last attempt failed (the
+`last_error` attribute holds PhoneBlock's message), Outdated when the last
+successful update is more than 26 hours ago, and Current otherwise. The
+attributes `last_successful_update` and `last_attempt` hold the times.
+
+Limits: PhoneBlock does not report the age of the list. The integration only
+knows successes it saw while polling, and remembers the newest one across Home
+Assistant restarts. After a PhoneBlock restart, PhoneBlock forgets its last
+sync until the next daily run, and the status stays unknown until the
+integration has seen one success.
 
 ### Last call
 
