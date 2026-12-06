@@ -1,6 +1,12 @@
+// Assessments the dongle blocked, and the ones a user may still rate as spam.
+const BLOCKED = ["spam", "spam_list", "blacklist", "name_pattern"];
+const OPEN = ["unknown", "suspect", "error"];
+
 class PhoneBlockCallsCard extends HTMLElement {
   constructor() {
     super();
+    // A shadow root keeps the card's styles away from the rest of the page.
+    this._root = this.attachShadow({ mode: "open" });
     this._pending = new Set();
     this._buttons = new Map();
     this._sampleTimes = new WeakMap();
@@ -10,17 +16,55 @@ class PhoneBlockCallsCard extends HTMLElement {
     this._rowObserver?.disconnect();
     this._timeObserver?.disconnect();
     document.fonts?.removeEventListener("loadingdone", this._alignTimes);
+    this.unsubscribe();
   }
 
   connectedCallback() {
+    if (this._hass && this.config) this.subscribe();
     if (this._rendered) this.render();
+  }
+
+  // The integration sends the call list over the Home Assistant connection:
+  // once on subscribe and again whenever it changes. No entity is involved.
+  subscribe() {
+    const connection = this._hass?.connection;
+    const device = this.config?.device;
+    if (!connection || (this._unsubscribe && this._subscribedTo === connection &&
+        this._subscribedDevice === device)) return;
+    this.unsubscribe();
+    this._subscribedTo = connection;
+    this._subscribedDevice = device;
+    this._data = null;
+    this._error = null;
+    const token = {};
+    this._subscription = token;
+    const request = connection.subscribeMessage((data) => {
+      if (this._subscription !== token) return;
+      this._data = data;
+      this._error = null;
+      if (this._hass) this.render();
+    }, { type: "phoneblock/calls/subscribe", ...(device ? { device_id: device } : {}) });
+    this._unsubscribe = () => request.then((unsubscribe) => unsubscribe(), () => {});
+    request.catch((error) => {
+      if (this._subscription !== token) return;
+      this._error = error?.code === "device_required" ? "device_required" : "unavailable";
+      if (this._hass) this.render();
+    });
+  }
+
+  unsubscribe() {
+    this._subscription = null;
+    this._unsubscribe?.();
+    this._unsubscribe = null;
   }
 
   setConfig(config) {
     // The visual editor may leave cleared fields as null or "".
     config = Object.fromEntries(Object.entries(config || {})
       .filter(([, value]) => value !== null && value !== ""));
-    if (!config.entity) throw new Error("An entity is required");
+    if (config.device !== undefined && typeof config.device !== "string") {
+      throw new Error("device must be a device id");
+    }
     if (config.max_rows !== undefined &&
         (!Number.isInteger(config.max_rows) || config.max_rows < 1)) {
       throw new Error("max_rows must be a positive integer");
@@ -36,11 +80,14 @@ class PhoneBlockCallsCard extends HTMLElement {
       throw new Error("test_mode must be a boolean");
     }
     this.config = { max_rows: 10, ...config };
-    if (this._hass) this.render();
+    if (this._hass) {
+      if (this.isConnected !== false) this.subscribe();
+      this.render();
+    }
   }
 
   static getStubConfig() {
-    return { entity: "sensor.phoneblock_calls", max_rows: 10 };
+    return { max_rows: 10 };
   }
 
   // Visual editor: Home Assistant builds the form from this schema.
@@ -48,27 +95,28 @@ class PhoneBlockCallsCard extends HTMLElement {
     const de = (document.documentElement.lang || navigator.language || "")
       .toLowerCase().startsWith("de");
     const labels = de ? {
-      entity: "Entit\u00e4t (PhoneBlock-Anrufe)", title: "Titel",
+      device: "PhoneBlock-Ger\u00e4t", title: "Titel",
       hide_title: "Titel ausblenden", max_rows: "Maximale Anzahl Zeilen",
       visible_rows: "Sichtbare Zeilen (dar\u00fcber scrollen)",
       test_mode: "Testmodus (Kn\u00f6pfe senden nichts)",
     } : {
-      entity: "Entity (PhoneBlock calls)", title: "Title",
+      device: "PhoneBlock device", title: "Title",
       hide_title: "Hide title", max_rows: "Maximum rows",
       visible_rows: "Visible rows (scroll beyond)",
       test_mode: "Test mode (buttons send nothing)",
     };
     const helpers = de ? {
+      device: "Leer lassen, wenn nur ein PhoneBlock eingerichtet ist",
       title: "Leer lassen f\u00fcr \u201ePhoneBlock: Letzte Anrufe\u201c",
       visible_rows: "Leer lassen, um alle Zeilen ohne Scrollen zu zeigen",
     } : {
+      device: "Leave empty when only one PhoneBlock is set up",
       title: "Leave empty for \u201cPhoneBlock: Recent Calls\u201d",
       visible_rows: "Leave empty to show all rows without scrolling",
     };
     return {
       schema: [
-        { name: "entity", required: true,
-          selector: { entity: { filter: { integration: "phoneblock", domain: "sensor" } } } },
+        { name: "device", selector: { device: { integration: "phoneblock" } } },
         { name: "title", selector: { text: {} } },
         { name: "hide_title", selector: { boolean: {} } },
         { type: "grid", name: "", schema: [
@@ -87,8 +135,6 @@ class PhoneBlockCallsCard extends HTMLElement {
   }
 
   set hass(hass) {
-    const previous = this._hass && this.config &&
-      this._hass.states[this.config.entity];
     const previousLanguage = this._hass && this._hass.language;
     const previousLocale = this._hass?.locale;
     const previousTimeZone = this._hass?.config?.time_zone;
@@ -96,10 +142,10 @@ class PhoneBlockCallsCard extends HTMLElement {
     if (this.config && (!this._rendered || previousLanguage !== hass.language ||
         ["language", "time_format", "date_format", "time_zone"].some(
           (key) => previousLocale?.[key] !== hass.locale?.[key]
-        ) || previousTimeZone !== hass.config?.time_zone ||
-        previous !== hass.states[this.config.entity])) {
+        ) || previousTimeZone !== hass.config?.time_zone)) {
       this.render();
     }
+    if (this.config && this.isConnected !== false) this.subscribe();
   }
 
   render() {
@@ -124,7 +170,8 @@ class PhoneBlockCallsCard extends HTMLElement {
       blacklist: "Blacklist", spamList: "Blockliste", number: "Nummer", range: "Bereich",
       direct: "direkt", votesRange: "Range", suspect: "SPAM-VERDACHT",
       namePattern: "SPAM (Namensmuster)", legitimate: "Legitim", error: "Fehler",
-      unknown: "Unbekannt",
+      unknown: "Unbekannt", loading: "Wird geladen \u2026",
+      deviceRequired: "Bitte ein PhoneBlock-Ger\u00e4t in der Karte ausw\u00e4hlen",
     } : {
       title: "PhoneBlock: Recent Calls", empty: "No calls yet", unavailable: "Unavailable",
       success: "Rating sent", report: "Report this number as spam",
@@ -134,14 +181,16 @@ class PhoneBlockCallsCard extends HTMLElement {
       blacklist: "blacklist", spamList: "blocklist", number: "number", range: "range",
       direct: "direct", votesRange: "range", suspect: "SPAM-SUSPECT",
       namePattern: "SPAM (Name Pattern)", legitimate: "Legitimate", error: "Error",
-      unknown: "Unknown",
+      unknown: "Unknown", loading: "Loading \u2026",
+      deviceRequired: "Choose a PhoneBlock device in the card settings",
     };
-    this.replaceChildren();
+    this._root.replaceChildren();
     const timeSpans = [];
     this._buttons.clear();
     const card = document.createElement("ha-card");
     const style = document.createElement("style");
     style.textContent = `
+      :host { display: block; }
       .title { padding: 16px; font-size: 1.3em; font-weight: 500; }
       .row { padding: 12px 16px; border-top: 1px solid var(--divider-color);
         display: flex; align-items: center; gap: 8px; }
@@ -179,12 +228,13 @@ class PhoneBlockCallsCard extends HTMLElement {
       heading.textContent = this.config.title || text.title;
       card.append(heading);
     }
-    const state = this._hass.states[this.config.entity];
-    const calls = state && state.attributes.calls;
-    if (!state || !Array.isArray(calls) || state.state === "unavailable") {
+    const data = this._data;
+    const calls = data && data.available ? data.calls : null;
+    if (!Array.isArray(calls)) {
       const message = document.createElement("div");
       message.className = "message";
-      message.textContent = text.unavailable;
+      message.textContent = this._error === "device_required" ? text.deviceRequired
+        : !data && !this._error ? text.loading : text.unavailable;
       card.append(message);
     } else if (!calls.length) {
       const message = document.createElement("div");
@@ -198,11 +248,10 @@ class PhoneBlockCallsCard extends HTMLElement {
         rowsContainer.className = "rows-scroll";
         card.append(rowsContainer);
       }
-      if (!this._sampleTimes.has(state)) {
-        const updated = Date.parse(state.last_updated);
-        const fetched = state.attributes.fetched_at;
-        this._sampleTimes.set(state, Number.isFinite(fetched) && fetched >= 0
-          ? fetched * 1000 : Number.isFinite(updated) ? updated : Date.now());
+      if (!this._sampleTimes.has(data)) {
+        const fetched = data.fetched_at;
+        this._sampleTimes.set(data, Number.isFinite(fetched) && fetched >= 0
+          ? fetched * 1000 : Date.now());
       }
       for (const call of calls.slice(0, this.config.max_rows)) {
         const row = document.createElement("div");
@@ -216,12 +265,11 @@ class PhoneBlockCallsCard extends HTMLElement {
         const spamMarker = /^[ \t]*spam(?:$|[:\s\-_.])/i.test(display);
         const contactName = numberDisplay || spamMarker || call.assessment === "name_pattern"
           ? "" : display;
-        const verdictColor = spamMarker ||
-          ["spam", "spam_list", "blacklist", "name_pattern", "suspect"]
-          .includes(call.assessment) ? "spam"
+        const spamVerdict = BLOCKED.includes(call.assessment) ||
+          call.assessment === "suspect";
+        const verdictColor = spamMarker || spamVerdict ? "spam"
           : call.assessment === "legitimate" ? "legitimate" : "secondary";
-        const verdictText = spamMarker && !["spam", "spam_list", "blacklist",
-          "name_pattern", "suspect"].includes(call.assessment)
+        const verdictText = spamMarker && !spamVerdict
           ? "SPAM" : this.verdict(call, text);
         const unknown = verdictText === text.unknown ? " unknown" : "";
         name.className = contactName ? "name contact" : `name ${verdictColor}${unknown}`;
@@ -231,20 +279,17 @@ class PhoneBlockCallsCard extends HTMLElement {
         const when = document.createElement("span");
         when.className = "time";
         timeSpans.push(when);
-        when.textContent = this.formatTime(call, text, this._sampleTimes.get(state));
+        when.textContent = this.formatTime(call, text, this._sampleTimes.get(data));
         const number = document.createElement("span");
         number.className = "number";
         number.textContent = displayNumber;
         details.append(when, number);
         caller.append(name, details);
         row.append(caller);
-        const open = ["unknown", "suspect", "error"].includes(call.assessment);
-        const spam = ["spam", "spam_list", "blacklist", "name_pattern"]
-          .includes(call.assessment);
-        const report = open && !contactName;
-        const whitelist = spam;
+        const report = OPEN.includes(call.assessment) && !contactName;
+        const whitelist = BLOCKED.includes(call.assessment);
         if (/^\+?[0-9]{3,31}$/.test(call.number || "") &&
-            state.attributes.token_set && (report || whitelist)) {
+            data.token_set && (report || whitelist)) {
           const button = document.createElement("button");
           button.textContent = report ? "\u26a0 Spam" : "\u2713 Whitelist";
           button._phoneblockAction = report ? "spam" : "whitelist";
@@ -259,10 +304,10 @@ class PhoneBlockCallsCard extends HTMLElement {
               `${prompt}: ${displayNumber}?`, text, button, call.number
             );
             if (!confirmed) {
-              if (testMode || this.config.test_mode) this.notify(text.testCancel);
+              if (testMode) this.notify(text.testCancel);
               return;
             }
-            if (testMode || this.config.test_mode) {
+            if (testMode) {
               this.notify(text.testOk);
               return;
             }
@@ -272,7 +317,7 @@ class PhoneBlockCallsCard extends HTMLElement {
               await this._hass.callService("phoneblock",
                 report ? "report_spam" : "mark_not_spam", {
                   number: call.number,
-                  config_entry_id: state.attributes.config_entry_id,
+                  config_entry_id: data.config_entry_id,
                 });
               this.notify(text.success);
             } catch (error) {
@@ -287,7 +332,7 @@ class PhoneBlockCallsCard extends HTMLElement {
         rowsContainer.append(row);
       }
     }
-    this.append(card);
+    this._root.append(card);
     // One width for every time, so the numbers start in one column. The
     // card is not laid out yet while it renders, so measure again on the
     // next frame, on card width changes, and when fonts finish loading.
@@ -318,8 +363,7 @@ class PhoneBlockCallsCard extends HTMLElement {
       this._alignTimes = alignTimes;
       document.fonts.addEventListener("loadingdone", this._alignTimes);
     }
-    if (this.config.visible_rows !== undefined && Array.isArray(calls) && calls.length &&
-        state.state !== "unavailable") {
+    if (this.config.visible_rows !== undefined && Array.isArray(calls) && calls.length) {
       const container = card.children[card.children.length - 1];
       const visible = Array.from(container.children).slice(0, this.config.visible_rows);
       const measure = () => {
@@ -476,7 +520,7 @@ class PhoneBlockCallsCard extends HTMLElement {
       });
       dialog.addEventListener("closed", () => finish(false));
       dialog.addEventListener("close", () => finish(false));
-      this.append(dialog);
+      this._root.append(dialog);
       if (haDialog) {
         dialog.open = true;
         dialog.addEventListener("opened", () => {
@@ -502,4 +546,6 @@ window.customCards.push({
   type: "phoneblock-calls-card",
   name: "PhoneBlock Recent Calls",
   description: "Recent calls from PhoneBlock with Spam and Whitelist actions",
+  preview: true,
+  documentationURL: "https://github.com/YaannnTech/HA-PhoneBlock-Integration#the-card",
 });

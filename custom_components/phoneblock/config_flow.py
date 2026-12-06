@@ -12,6 +12,21 @@ from .api import PhoneBlockClient, PhoneBlockError
 from .const import CONF_KIND, CONF_SLUG, DOMAIN, KIND_APP, KIND_DEVICE
 from .supervisor import app_url, find_app
 
+APP_ERRORS = {
+    "access_protection",
+    "app_not_found",
+    "app_too_old",
+    "cannot_connect",
+    "invalid_response",
+    "multiple_apps",
+}
+DEVICE_ERRORS = {
+    "access_protection",
+    "cannot_connect",
+    "device_forbidden",
+    "invalid_response",
+}
+
 
 def normalize_host(host: str) -> str:
     """Accept only a hostname or IP address with an optional port."""
@@ -57,31 +72,34 @@ class PhoneBlockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             ),
         )
 
+    async def _async_validate_app(self, slug: str) -> None:
+        """Check that the app answers."""
+        url = await app_url(self.hass, slug)
+        await PhoneBlockClient(
+            async_get_clientsession(self.hass), url, is_app=True
+        ).status()
+
+    async def _async_validate_device(self, host: str) -> str | None:
+        """Check that a network device answers; return an error key or None."""
+        try:
+            await PhoneBlockClient(
+                async_get_clientsession(self.hass), f"http://{host}", is_app=False
+            ).status()
+        except PhoneBlockError as err:
+            return err.code if err.code in DEVICE_ERRORS else "unknown"
+        return None
+
     async def async_step_app(self, user_input=None):
         """Discover, validate, and save the app slug."""
         try:
             slug = find_app(self.hass)
             await self.async_set_unique_id(slug)
             self._abort_if_unique_id_configured()
-            url = await app_url(self.hass, slug)
-            await PhoneBlockClient(
-                async_get_clientsession(self.hass), url, is_app=True
-            ).status()
+            await self._async_validate_app(slug)
         except PhoneBlockError as err:
-            reason = (
-                err.code
-                if err.code
-                in {
-                    "access_protection",
-                    "app_not_found",
-                    "app_too_old",
-                    "cannot_connect",
-                    "invalid_response",
-                    "multiple_apps",
-                }
-                else "unknown"
+            return self.async_abort(
+                reason=err.code if err.code in APP_ERRORS else "unknown"
             )
-            return self.async_abort(reason=reason)
         return self.async_create_entry(
             title="PhoneBlock", data={CONF_KIND: KIND_APP, CONF_SLUG: slug}
         )
@@ -93,29 +111,59 @@ class PhoneBlockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             host = user_input[CONF_HOST]
             await self.async_set_unique_id(host)
             self._abort_if_unique_id_configured()
-            try:
-                await PhoneBlockClient(
-                    async_get_clientsession(self.hass), f"http://{host}", is_app=False
-                ).status()
-            except PhoneBlockError as err:
-                errors["base"] = (
-                    err.code
-                    if err.code
-                    in {
-                        "access_protection",
-                        "cannot_connect",
-                        "device_forbidden",
-                        "invalid_response",
-                    }
-                    else "unknown"
-                )
-            else:
+            if (error := await self._async_validate_device(host)) is None:
+                # No host in the title: it would end up in every entity ID.
                 return self.async_create_entry(
-                    title=f"PhoneBlock ({host})",
+                    title="PhoneBlock",
                     data={CONF_KIND: KIND_DEVICE, CONF_HOST: host},
                 )
+            errors["base"] = error
         return self.async_show_form(
             step_id="device",
             data_schema=vol.Schema({vol.Required(CONF_HOST): normalize_host}),
             errors=errors,
+        )
+
+    async def async_step_reconfigure(self, user_input=None):
+        """Change the host of a device, or find a reinstalled app again."""
+        entry = self._get_reconfigure_entry()
+        if entry.data[CONF_KIND] == KIND_APP:
+            return await self.async_step_reconfigure_app()
+        errors = {}
+        if user_input is not None:
+            host = user_input[CONF_HOST]
+            if host != entry.unique_id:
+                await self.async_set_unique_id(host)
+                self._abort_if_unique_id_configured()
+            if (error := await self._async_validate_device(host)) is None:
+                return self.async_update_reload_and_abort(
+                    entry, unique_id=host, data_updates={CONF_HOST: host}
+                )
+            errors["base"] = error
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema({vol.Required(CONF_HOST): normalize_host}),
+                user_input or {CONF_HOST: entry.data[CONF_HOST]},
+            ),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure_app(self, user_input=None):
+        """Confirm, then look for the app again (its slug can change)."""
+        entry = self._get_reconfigure_entry()
+        if user_input is None:
+            return self.async_show_form(step_id="reconfigure_app")
+        try:
+            slug = find_app(self.hass)
+            await self._async_validate_app(slug)
+        except PhoneBlockError as err:
+            return self.async_abort(
+                reason=err.code if err.code in APP_ERRORS else "unknown"
+            )
+        if slug != entry.unique_id:
+            await self.async_set_unique_id(slug)
+            self._abort_if_unique_id_configured()
+        return self.async_update_reload_and_abort(
+            entry, unique_id=slug, data_updates={CONF_SLUG: slug}
         )

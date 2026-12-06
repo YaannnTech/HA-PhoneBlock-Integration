@@ -15,30 +15,19 @@ from homeassistant.exceptions import (
     ServiceValidationError,
 )
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 
 from .api import PhoneBlockClient, PhoneBlockError
-from .const import CONF_KIND, CONF_SLUG, DOMAIN, KIND_APP
+from .const import CONF_KIND, CONF_SLUG, DOMAIN, ERROR_CODES, KIND_APP
 from .coordinator import PhoneBlockCoordinator
 from .supervisor import app_url
+from .websocket import async_notify_calls
+from .websocket import async_register as async_register_websocket
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 CARD_PATH = Path(__file__).parent / "frontend" / "phoneblock-calls-card.js"
-ERROR_CODES = {
-    "access_protection",
-    "app_too_old",
-    "cannot_connect",
-    "device_forbidden",
-    "invalid_response",
-    "invalid_number",
-    "invalid_rating",
-    "is_contact",
-    "no_token",
-    "rate_failed",
-}
 
 
 CARD_URL_KEY = f"{DOMAIN}_card_url"
@@ -75,6 +64,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         ]
     )
     await _async_register_card(hass)
+    async_register_websocket(hass)
 
     async def handle_action(call: ServiceCall) -> None:
         """Rate a number on one configured dongle."""
@@ -145,6 +135,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except ConfigEntryNotReady as err:
         cause = err.__cause__
         if isinstance(cause, HomeAssistantError) and cause.translation_key in {
+            "access_protection",
             "app_too_old",
             "device_forbidden",
         }:
@@ -153,14 +144,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ) from err
         raise
     entry.runtime_data = coordinator
-    registry = er.async_get(hass)
-    old_entity_id = registry.async_get_entity_id(
-        "binary_sensor", DOMAIN, f"{entry.entry_id}_blocklist_update"
-    )
-    if old_entity_id is not None:
-        registry.async_remove(old_entity_id)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_update_options))
+    entry.async_on_unload(
+        coordinator.async_add_listener(lambda: async_notify_calls(hass, entry))
+    )
+    async_notify_calls(hass, entry)
     return True
 
 
@@ -175,6 +164,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return False
     await entry.runtime_data.async_close()
     _delete_issues(hass, entry)
+    async_notify_calls(hass, entry)
     return True
 
 

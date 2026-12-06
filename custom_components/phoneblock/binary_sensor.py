@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .coordinator import PhoneBlockCoordinator, _account_problem
+from .coordinator import PhoneBlockCoordinator, account_problem
 from .entity import PhoneBlockEntity
 
 
@@ -45,4 +45,4 @@ class StatusBinarySensor(PhoneBlockEntity, BinarySensorEntity):
         if self._key == "sip_registration":
             registered = data["sip"]["registered"]
             return None if registered is None else not registered
-        return _account_problem(data)
+        return account_problem(data)

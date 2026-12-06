@@ -9,19 +9,28 @@
       "device": {
         "title": "Ger\u00e4t im Netzwerk",
         "data": {"host": "Host oder IP-Adresse, optional mit Port"}
+      },
+      "reconfigure": {
+        "title": "Ger\u00e4t im Netzwerk",
+        "data": {"host": "Host oder IP-Adresse, optional mit Port"}
+      },
+      "reconfigure_app": {
+        "title": "PhoneBlock-App",
+        "description": "Die PhoneBlock-App erneut suchen, zum Beispiel nach einer Neuinstallation."
       }
     },
     "error": {
       "cannot_connect": "PhoneBlock ist nicht erreichbar.",
-      "access_protection": "Den Zugangsschutz in der Dongle-Weboberfl\u00e4che ausschalten.",
+      "access_protection": "Den Zugangsschutz in PhoneBlock ausschalten.",
       "device_forbidden": "Der Dongle hat den Netzwerkclient abgewiesen.",
       "invalid_response": "PhoneBlock hat eine ung\u00fcltige Antwort gesendet.",
       "unknown": "PhoneBlock hat einen unerwarteten Fehler gemeldet."
     },
     "abort": {
       "already_configured": "Dieser PhoneBlock ist bereits eingerichtet.",
+      "reconfigure_successful": "Die PhoneBlock-Verbindung wurde aktualisiert.",
       "cannot_connect": "PhoneBlock oder der Supervisor ist nicht erreichbar.",
-      "access_protection": "Den Zugangsschutz in der Dongle-Weboberfl\u00e4che ausschalten.",
+      "access_protection": "Den Zugangsschutz in PhoneBlock ausschalten.",
       "app_not_found": "Die PhoneBlock-App wurde nicht gefunden.",
       "app_too_old": "Aktualisiere die PhoneBlock-App auf 2.0.2.2 oder neuer.",
       "multiple_apps": "Mehr als eine PhoneBlock-App wurde gefunden.",
@@ -34,7 +43,6 @@
   },
   "entity": {
     "sensor": {
-      "calls": {"name": "Anrufe"},
       "total_calls": {"name": "Anrufe (gesamt)"},
       "spam_blocked": {"name": "Spam geblockt (gesamt)"},
       "legitimate_calls": {"name": "Legitim (gesamt)"},
@@ -56,8 +64,7 @@
         },
         "state_attributes": {
           "last_error": {"name": "Letzter Fehler"},
-          "last_successful_update": {"name": "Letzte erfolgreiche Aktualisierung"},
-          "last_attempt": {"name": "Letzter Versuch"}
+          "last_update": {"name": "Liste aktualisiert"}
         }
       }
     },
@@ -70,16 +77,16 @@
     "sip_not_registered": {
       "title": "SIP-Registrierung nicht verf\u00fcgbar",
       "description":
-        "{name} ist nicht beim SIP-Server registriert. SIP-Einstellungen im Dongle pr\u00fcfen."
+        "{name} ist nicht beim SIP-Server registriert. SIP-Einstellungen in PhoneBlock pr\u00fcfen."
     },
     "account_problem": {
       "title": "Problem mit dem PhoneBlock-Konto",
       "description":
-        "{name} hat kein g\u00fcltiges Konto. Spam und Whitelist brauchen eins. Im Dongle verkn\u00fcpfen."
+        "{name} hat kein g\u00fcltiges Konto. Spam und Whitelist brauchen eins. In PhoneBlock einrichten."
     }
   },
   "exceptions": {
-    "access_protection": {"message": "Den Zugangsschutz in der Dongle-Weboberfl\u00e4che ausschalten."},
+    "access_protection": {"message": "Den Zugangsschutz in PhoneBlock ausschalten."},
     "app_too_old": {"message": "Aktualisiere die PhoneBlock-App auf 2.0.2.2 oder neuer."},
     "cannot_connect": {"message": "PhoneBlock ist nicht erreichbar."},
     "device_forbidden": {"message": "Der Dongle hat den Netzwerkclient abgewiesen."},
@@ -87,7 +94,7 @@
     "invalid_number": {"message": "Diese Nummer kann nicht bewertet werden."},
     "invalid_rating": {"message": "Die Bewertung ist ung\u00fcltig."},
     "is_contact": {"message": "Ein Telefonbuchkontakt kann nicht als Spam gemeldet werden."},
-    "no_token": {"message": "Der Dongle hat keinen PhoneBlock-Kontotoken."},
+    "no_token": {"message": "PhoneBlock hat keinen Kontotoken."},
     "rate_failed": {"message": "PhoneBlock hat die Bewertung nicht angenommen."},
     "unknown": {"message": "PhoneBlock hat einen unerwarteten Fehler gemeldet."},
     "entry_required": {"message": "Eine Konfiguration angeben, wenn nicht genau ein PhoneBlock aktiv ist."},
@@ -98,16 +105,22 @@
       "name": "Spam melden",
       "description": "Eine Nummer als Spam melden.",
       "fields": {
-        "config_entry_id": {"name": "Konfigurations-ID"},
-        "number": {"name": "Nummer"}
+        "config_entry_id": {
+          "name": "PhoneBlock",
+          "description": "Leer lassen, wenn nur ein PhoneBlock eingerichtet ist."
+        },
+        "number": {"name": "Nummer", "description": "Die zu bewertende Telefonnummer."}
       }
     },
     "mark_not_spam": {
       "name": "Kein Spam",
       "description": "Eine Nummer zur pers\u00f6nlichen Freigabeliste hinzuf\u00fcgen.",
       "fields": {
-        "config_entry_id": {"name": "Konfigurations-ID"},
-        "number": {"name": "Nummer"}
+        "config_entry_id": {
+          "name": "PhoneBlock",
+          "description": "Leer lassen, wenn nur ein PhoneBlock eingerichtet ist."
+        },
+        "number": {"name": "Nummer", "description": "Die zu bewertende Telefonnummer."}
       }
     }
   }

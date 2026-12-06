@@ -3,9 +3,11 @@ report_spam:
     config_entry_id:
       required: false
       selector:
-        text:
+        config_entry:
+          integration: phoneblock
     number:
       required: true
+      example: "+4930123456"
       selector:
         text:
 mark_not_spam:
@@ -13,8 +15,10 @@ mark_not_spam:
     config_entry_id:
       required: false
       selector:
-        text:
+        config_entry:
+          integration: phoneblock
     number:
       required: true
+      example: "+4930123456"
       selector:
         text:

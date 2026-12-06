@@ -7,8 +7,8 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from . import ERROR_CODES
 from .api import PhoneBlockError
+from .const import ERROR_CODES
 
 REDACT_KEYS = {
     "ip_address",
@@ -51,12 +51,12 @@ async def async_get_config_entry_diagnostics(
     return {
         "entry": async_redact_data(dict(entry.data), REDACT_KEYS),
         "last_update_success": coordinator.last_update_success,
-        "status": async_redact_data(coordinator._status, REDACT_KEYS),
+        "status": async_redact_data(coordinator.status, REDACT_KEYS),
         "blocklist": {
             key: (value.isoformat() if isinstance(value, datetime) else value)
-            for key, value in coordinator._status["blocklist"].items()
+            for key, value in coordinator.status["blocklist"].items()
         }
-        if coordinator._status
+        if coordinator.status
         else None,
         "counters": coordinator.counters,
         "calls": coordinator.call_summary,

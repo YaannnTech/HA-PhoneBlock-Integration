@@ -8,7 +8,23 @@ CONF_SLUG = "slug"
 KIND_APP = "app"
 KIND_DEVICE = "device"
 APP_SUFFIX = "_phoneblock_dongle"
-# Max calls requested for the card.
+# Most calls sent to the card (its editor
+# allows up to 100 rows).
 CALL_LIMIT = 100
+# Error codes with a translated message.
+ERROR_CODES = frozenset(
+    {
+        "access_protection",
+        "app_too_old",
+        "cannot_connect",
+        "device_forbidden",
+        "invalid_response",
+        "invalid_number",
+        "invalid_rating",
+        "is_contact",
+        "no_token",
+        "rate_failed",
+    }
+)
 # Daily sync plus a margin.
 STALE_AFTER = timedelta(hours=26)

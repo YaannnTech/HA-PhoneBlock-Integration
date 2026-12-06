@@ -1,12 +1,11 @@
 {
   "entity": {
     "sensor": {
-      "calls": {"default": "mdi:phone-log"},
       "total_calls": {"default": "mdi:phone-log"},
       "last_call": {"default": "mdi:phone-incoming"},
       "legitimate_calls": {"default": "mdi:phone-check"},
-      "spam_blocked": {"default": "mdi:phone-cancel"},
       "call_errors": {"default": "mdi:phone-alert"},
+      "spam_blocked": {"default": "mdi:phone-cancel"},
       "total_calls_session": {"default": "mdi:phone-outline"},
       "legitimate_calls_session": {"default": "mdi:phone-check-outline"},
       "spam_blocked_session": {"default": "mdi:phone-cancel-outline"},

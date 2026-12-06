@@ -3,18 +3,28 @@
 ## 0.2.0 (unreleased)
 
 - Adds entity icons, including state-dependent icons for problem sensors (#9).
-- Changes SIP registration to a problem sensor: `off` means registered and
-  `on` means not registered. Automations using its state must be updated.
+- Shows SIP registration as a problem sensor: OK when registered, Problem
+  when not.
 - Adds persistent all-time call counters computed from the call list and
   diagnostic session counters from the PhoneBlock web UI.
 - Adds a Last call sensor for automations and redacted diagnostics.
 - Adds SIP, account and blocklist status entities and firmware version
   information.
-- Replaces the Blocklist update binary sensor with a diagnostic sensor showing
-  Current, Outdated or Error and the last error, success and attempt as
-  attributes. Automations using the binary sensor must be updated.
-- Hides the Calls sensor by default; its calls attribute still feeds the card.
+- Shows Blocklist update as Current, Outdated (no successful update for more
+  than 26 hours) or Error, with the last successful update and any error as
+  attributes.
+- The card gets the recent calls directly from the integration instead of a
+  Calls sensor, which is removed. The card's `entity` option is replaced by an
+  optional `device` option.
 - Adds Repairs warnings for persistent SIP registration and account problems.
+- Adds Reconfigure: A new host for a network device, or finding the app again.
+- Names a network device `PhoneBlock` instead of `PhoneBlock (host)`, so the
+  host no longer appears in entity IDs.
+- The actions' PhoneBlock field picks the entry from a list instead of asking
+  for its ID.
+- Translates the access protection error while polling.
+- The card keeps its styles in its own shadow root and shows a preview in the
+  card picker.
 - Reads the dongle status every 60 seconds instead of every 10 minutes.
 - Ships the PhoneBlock icon for the integration and device pages.
 - Capitalizes the card labels Unknown, Legitimate and No calls yet, in English

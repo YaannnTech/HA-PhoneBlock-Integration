@@ -23,7 +23,6 @@ async def async_setup_entry(
     """Add the call and status sensors."""
     async_add_entities(
         [
-            CallsSensor(entry.runtime_data, entry),
             LastCallSensor(entry.runtime_data, entry),
             BlocklistUpdateSensor(entry.runtime_data, entry),
         ]
@@ -44,34 +43,6 @@ async def async_setup_entry(
             )
         ]
     )
-
-
-class CallsSensor(PhoneBlockEntity, SensorEntity):
-    """Expose the count and a bounded list of recent calls."""
-
-    _unrecorded_attributes = frozenset({"calls"})
-    _attr_entity_registry_visible_default = False
-
-    def __init__(self, coordinator: PhoneBlockCoordinator, entry: ConfigEntry) -> None:
-        """Initialize the call sensor."""
-        super().__init__(coordinator, entry, "calls")
-        self._entry_id = entry.entry_id
-
-    @property
-    def native_value(self) -> int:
-        """Return the number of listed calls."""
-        return self.coordinator.data["total"]
-
-    @property
-    def extra_state_attributes(self) -> dict:
-        """Expose the bounded card data without recording call details."""
-        return {
-            "calls": self.coordinator.data["calls"],
-            "fetched_at": self.coordinator.data["fetched_at"],
-            "token_set": self.coordinator.data["token_set"],
-            "phonebook_available": self.coordinator.data["phonebook_available"],
-            "config_entry_id": self._entry_id,
-        }
 
 
 class StatusSensor(PhoneBlockEntity, SensorEntity):
@@ -159,13 +130,12 @@ class BlocklistUpdateSensor(PhoneBlockEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict:
-        """Expose the error text and the known times."""
+        """Expose the last successful update and any error text."""
         blocklist = self.coordinator.data["blocklist"]
-        return {
-            "last_error": blocklist["last_error"],
-            "last_successful_update": _iso(blocklist["last_success"]),
-            "last_attempt": _iso(blocklist["last_update"]),
-        }
+        attributes = {"last_update": _iso(blocklist["last_success"])}
+        if blocklist["last_error"] is not None:
+            attributes["last_error"] = blocklist["last_error"]
+        return attributes
 
 
 def _iso(value: datetime | None) -> str | None:
