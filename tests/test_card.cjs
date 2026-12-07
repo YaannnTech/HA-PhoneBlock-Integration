@@ -620,9 +620,9 @@ async function main() {
   assert.equal(link.subscriptions, 1);
   sub.hass = { ...sub._hass, language: "en" };
   assert.equal(link.subscriptions, 1);
-  push(sub, { available: false });
+  push(sub, { available: false, device_id: null });
   assert.equal(message(sub), "Unavailable");
-  push(sub, { available: true });
+  push(sub, { available: true, device_id: "device" });
   assert.equal(rows(sub).length, 1);
   sub.setConfig({ max_rows: 30, device: "device-1" });
   assert.equal(link.subscriptions, 2);

@@ -372,8 +372,9 @@ The default title is localized, for example `PhoneBlock: Letzte Anrufe` in Germa
 
 The card needs no entity. It gets the recent calls directly from the
 integration over Home Assistant's own connection to the browser, and updates
-when the call list changes. With more than one PhoneBlock, choose the device in
-the card; otherwise the card asks for it.
+when the call list changes. With more than one PhoneBlock, choose a device in
+the card to select it explicitly. Otherwise, the card uses the only loaded
+PhoneBlock or asks for a device if it cannot choose one.
 
 Each row shows the caller name when available or PhoneBlock's verdict, with
 the time and number below. A status symbol in front marks contacts (check),

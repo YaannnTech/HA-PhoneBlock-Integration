@@ -14,16 +14,17 @@ from .const import DOMAIN
 from .coordinator import PhoneBlockCoordinator
 
 
-def device_id_for_entry(hass: HomeAssistant, entry: ConfigEntry) -> str:
-    """Return the device registry ID belonging to a PhoneBlock entry."""
+def device_id_for_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+) -> str | None:
+    """Return the device registry ID, or None before the device exists."""
     registry = dr.async_get(hass)
     device = registry.async_get_device(
         {(DOMAIN, entry.entry_id)},
         set(),
     )
-    if device is None:
-        raise RuntimeError(f"Missing PhoneBlock device for {entry.entry_id}")
-    return device.id
+    return device.id if device is not None else None
 
 
 class PhoneBlockEntity(CoordinatorEntity[PhoneBlockCoordinator]):

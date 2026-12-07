@@ -5,7 +5,7 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import (
@@ -57,10 +57,12 @@ def _payload(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
 
 
 def _resolve_entry(hass: HomeAssistant, device_id: str | None) -> ConfigEntry | None:
-    """Find a loaded entry for a device, or the only loaded entry."""
-    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    """Find the entry for a device, or prefer the only loaded entry."""
+    entries = hass.config_entries.async_entries(DOMAIN)
     if device_id is None:
-        return entries[0] if len(entries) == 1 else None
+        loaded = [entry for entry in entries if entry.state is ConfigEntryState.LOADED]
+        candidates = loaded if len(loaded) == 1 else entries
+        return candidates[0] if len(candidates) == 1 else None
     device = dr.async_get(hass).async_get(device_id)
     if device is None:
         return None
@@ -85,10 +87,7 @@ def ws_subscribe_calls(
     device_id = msg.get("device_id")
     entry = _resolve_entry(hass, device_id)
     if entry is None:
-        if (
-            device_id is None
-            and len(hass.config_entries.async_loaded_entries(DOMAIN)) != 1
-        ):
+        if device_id is None and len(hass.config_entries.async_entries(DOMAIN)) > 1:
             connection.send_error(
                 msg["id"], "device_required", "Choose a PhoneBlock device"
             )

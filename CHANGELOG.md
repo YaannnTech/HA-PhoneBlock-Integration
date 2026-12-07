@@ -4,9 +4,10 @@
 
 - Renames `mark_not_spam` to `add_to_whitelist`.
 - Renames the Blocklist update attribute `last_update` to `last_success`.
-- Adds a device name field to both setup paths and uses names in entity IDs.
+- Adds a device name field to both setup paths, defaults network device names
+  to `PhoneBlock` or a numbered variant, and uses names in entity IDs.
 - Selects PhoneBlock devices by device ID in services, the card, and the
-  notification blueprint.
+  notification blueprint. The actions' device field provides a device list.
 - Renames sensor entity keys for a consistent scheme and automatically
   migrates existing entities, keeping their entity IDs and history.
 - Adds entity icons, including state-dependent icons for problem sensors (#9).
@@ -25,10 +26,6 @@
   optional `device` option.
 - Adds Repairs warnings for persistent SIP registration and account problems.
 - Adds Reconfigure: A new host for a network device, or finding the app again.
-- Defaults a network device name to `PhoneBlock` instead of `PhoneBlock
-  (host)`, so the host no longer appears in entity IDs.
-- The actions' PhoneBlock device field picks a device from a list instead of
-  asking for its ID.
 - Translates the access protection error while polling.
 - The card keeps its styles in its own shadow root and shows a preview in the
   card picker.

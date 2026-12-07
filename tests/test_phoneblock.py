@@ -2293,6 +2293,64 @@ async def test_card_subscription_by_device(hass, entry, api_mock, hass_ws_client
     assert result["error"]["code"] == "not_found"
 
 
+@pytest.mark.parametrize("registered_device", [True, False])
+async def test_card_subscription_during_setup_retry(
+    hass, entry, api_mock, hass_ws_client, registered_device
+):
+    """Keep the subscription through a failed first setup and recovery."""
+    device = None
+    if registered_device:
+        device = dr.async_get(hass).async_get_or_create(
+            config_entry_id=entry.entry_id, identifiers={(DOMAIN, entry.entry_id)}
+        )
+    with patch(
+        "custom_components.phoneblock.api.PhoneBlockClient.status",
+        side_effect=PhoneBlockError("cannot_connect"),
+    ):
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is config_entries.ConfigEntryState.SETUP_RETRY
+    fields = {"device_id": device.id} if device else {}
+    client, data = await _subscribe(hass, hass_ws_client, **fields)
+    assert data == {
+        "available": False,
+        "device_id": device.id if device else None,
+    }
+    entry.async_cancel_retry_setup()
+    await entry.async_setup_locked(hass)
+    assert entry.state is config_entries.ConfigEntryState.LOADED
+    data = await _next(client)
+    assert data["available"] is True
+    assert (
+        data["device_id"]
+        == dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0].id
+    )
+
+
+async def test_card_subscription_prefers_loaded_entry(
+    hass, entry, api_mock, hass_ws_client
+):
+    """Prefer the only loaded entry, even when another entry is retrying."""
+    second = MockConfigEntry(
+        domain=DOMAIN,
+        data={"kind": "device", "host": "second.test"},
+        unique_id="second.test",
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    second.add_to_hass(hass)
+    api_mock.get("http://second.test/api/calls?limit=1", json={"total": 0, "calls": []})
+    with patch(
+        "custom_components.phoneblock.api.PhoneBlockClient.status",
+        side_effect=PhoneBlockError("cannot_connect"),
+    ):
+        assert not await hass.config_entries.async_setup(second.entry_id)
+    assert second.state is config_entries.ConfigEntryState.SETUP_RETRY
+    _client, data = await _subscribe(hass, hass_ws_client)
+    assert (
+        data["device_id"]
+        == dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0].id
+    )
+
+
 async def test_card_subscription_needs_device_for_two(
     hass, entry, api_mock, hass_ws_client
 ):
