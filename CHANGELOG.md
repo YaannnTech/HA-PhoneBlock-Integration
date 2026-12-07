@@ -1,55 +1,25 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-07)
 
-- Renames `mark_not_spam` to `add_to_whitelist`.
-- Renames the Blocklist update attribute `last_update` to `last_success`.
-- Adds a device name field to both setup paths (default `PhoneBlock`, or the
-  lowest unused `PhoneBlock N`). Entity IDs start with one `phoneblock_`
-  followed by the name.
-- Selects PhoneBlock devices by device ID in services, the card, and the
-  notification blueprint. The actions' device field provides a device list.
-- Renames sensor entity keys for a consistent scheme and automatically
-  migrates existing entities, keeping their entity IDs and history.
-- Adds entity icons, including state-dependent icons for problem sensors.
-- Links eligible call numbers to their public PhoneBlock pages.
-- Shows SIP registration as a problem sensor: OK when registered, Problem
-  when not.
-- Adds persistent all-time call counters computed from the call list and
-  diagnostic session counters from the PhoneBlock web UI.
-- Adds a Last call sensor for automations and redacted diagnostics.
-- Adds SIP, account and blocklist status entities and firmware version
-  information.
-- Shows Blocklist update as Current, Outdated (no successful update for more
-  than 26 hours) or Error, with the last successful update and any error as
-  attributes.
-- The card gets the recent calls directly from the integration instead of a
-  Calls sensor, which is removed. The card's `entity` option is replaced by an
-  optional `device` option.
+First public release.
+
+- Supports the PhoneBlock Home Assistant app and PhoneBlock dongles on the
+  network. Each setup asks for a device name; entity IDs start with one
+  `phoneblock_` followed by the name.
+- Bundled recent calls card with dongle-style verdicts, names, numbers and
+  local times, Spam and Whitelist buttons with a confirmation dialog, a test
+  mode and a visual editor. Checked numbers link to their public PhoneBlock
+  page; contacts and internal codes are not linked.
+- Adds the actions `phoneblock.report_spam` and `phoneblock.add_to_whitelist`.
+- Adds all-time call counters computed from the call list, kept across
+  restarts, and session counters from the PhoneBlock web UI.
+- Adds a Last call sensor for automations and a call notification blueprint
+  with Spam and Whitelist buttons for the Companion app.
+- Adds status entities for SIP registration, the PhoneBlock account, the
+  blocklist update (Current, Outdated after 26 hours without a successful
+  update, or Error), the blocklist sizes and the last blocklist check.
 - Adds Repairs warnings for persistent SIP registration and account problems.
-- Adds Reconfigure: A new host for a network device, or finding the app again.
-- Translates the access protection error while polling.
-- The card keeps its styles in its own shadow root and shows a preview in the
-  card picker.
-- Reads the dongle status every 60 seconds instead of every 10 minutes.
-- Ships the PhoneBlock icon for the integration and device pages.
-- Capitalizes the card labels Unknown, Legitimate and No calls yet, in English
-  and German.
-- Adds a call notification blueprint with Spam and Whitelist buttons for the
-  Companion app. Tapping the notification opens a chosen dashboard or the
-  number's page on phoneblock.net.
-
-## 0.1.0 (unreleased)
-
-- Adds a local PhoneBlock call sensor and bundled dashboard card.
-- Adds spam reporting and personal whitelist services.
-- Supports the Home Assistant app and network dongles.
-- Displays dongle-style call verdicts, names, numbers and local times.
-- Adds a confirmation dialog and a card test mode for rating actions.
-- Polls every 60 seconds and checks for changes before fetching the full list.
-  Also fetches the full list at startup, after rating actions, when the newest
-  call has no sequence number, and every 15 minutes.
-- Adds the card options `visible_rows`, `hide_title`, `title` and `test_mode`.
-- Adds a visual card editor.
+- Adds Reconfigure for a new host or to find the app again, and diagnostics
+  with redacted data.
 - Formats numbers internationally where possible.
-- Shows status symbols for contacts, spam and unknown verdicts.
