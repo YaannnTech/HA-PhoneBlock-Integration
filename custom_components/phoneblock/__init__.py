@@ -1,20 +1,24 @@
 """PhoneBlock integration setup and services."""
 
 import hashlib
+import logging
 from pathlib import Path
+from typing import Any
 
 import voluptuous as vol
 from homeassistant.components import frontend
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import (
     ConfigEntryNotReady,
     HomeAssistantError,
     ServiceValidationError,
 )
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
@@ -28,6 +32,19 @@ from .websocket import async_register as async_register_websocket
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 CARD_PATH = Path(__file__).parent / "frontend" / "phoneblock-calls-card.js"
+
+_LOGGER = logging.getLogger(__name__)
+_SENSOR_KEY_MIGRATIONS = {
+    "total_calls": "calls_all_time",
+    "spam_blocked": "spam_blocked_all_time",
+    "legitimate_calls": "legitimate_all_time",
+    "call_errors": "errors_all_time",
+    "total_calls_session": "calls_session",
+    "legitimate_calls_session": "legitimate_session",
+    "call_errors_session": "errors_session",
+    "community_blocklist_size": "community_blocklist",
+    "personal_blocklist_size": "personal_blocklist",
+}
 
 
 CARD_URL_KEY = f"{DOMAIN}_card_url"
@@ -67,16 +84,25 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     async_register_websocket(hass)
 
     async def handle_action(call: ServiceCall) -> None:
-        """Rate a number on one configured dongle."""
-        entries = hass.config_entries.async_loaded_entries(DOMAIN)
-        entry_id = call.data.get("config_entry_id")
-        if entry_id is None:
-            if len(entries) != 1:
+        """Apply an action to one configured PhoneBlock device."""
+        loaded_entries = hass.config_entries.async_loaded_entries(DOMAIN)
+        device_id = call.data.get("device_id")
+        if device_id is None:
+            if len(loaded_entries) != 1:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key="entry_required"
                 )
-            entry_id = entries[0].entry_id
-        entry = next((entry for entry in entries if entry.entry_id == entry_id), None)
+            entry = loaded_entries[0]
+        else:
+            device = dr.async_get(hass).async_get(device_id)
+            entry = next(
+                (
+                    entry
+                    for entry in loaded_entries
+                    if device is not None and entry.entry_id in device.config_entries
+                ),
+                None,
+            )
         if entry is None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="entry_not_found"
@@ -100,11 +126,11 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
     schema = vol.Schema(
         {
-            vol.Optional("config_entry_id"): cv.string,
+            vol.Optional("device_id"): cv.string,
             vol.Required("number"): cv.string,
         }
     )
-    for service in ("report_spam", "mark_not_spam"):
+    for service in ("report_spam", "add_to_whitelist"):
         hass.services.async_register(DOMAIN, service, handle_action, schema=schema)
     return True
 
@@ -144,6 +170,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ) from err
         raise
     entry.runtime_data = coordinator
+    await _async_migrate_sensor_unique_ids(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_update_options))
     entry.async_on_unload(
@@ -151,6 +178,36 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     async_notify_calls(hass, entry)
     return True
+
+
+async def _async_migrate_sensor_unique_ids(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> None:
+    """Rename legacy sensor keys without changing their entity IDs."""
+    registry = er.async_get(hass)
+
+    @callback
+    def migrate(entity_entry: er.RegistryEntry) -> dict[str, Any] | None:
+        if entity_entry.domain != Platform.SENSOR or entity_entry.platform != DOMAIN:
+            return None
+        prefix = f"{entry.entry_id}_"
+        if not entity_entry.unique_id.startswith(prefix):
+            return None
+        old_key = entity_entry.unique_id.removeprefix(prefix)
+        if (new_key := _SENSOR_KEY_MIGRATIONS.get(old_key)) is None:
+            return None
+        new_unique_id = f"{prefix}{new_key}"
+        if registry.async_get_entity_id(Platform.SENSOR, DOMAIN, new_unique_id):
+            _LOGGER.warning(
+                "Cannot migrate sensor entity %s to unique ID %s because it "
+                "already exists",
+                entity_entry.entity_id,
+                new_unique_id,
+            )
+            return None
+        return {"new_unique_id": new_unique_id}
+
+    await er.async_migrate_entries(hass, entry.entry_id, migrate)
 
 
 async def _async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None:

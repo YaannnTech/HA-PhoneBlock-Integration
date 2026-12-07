@@ -211,6 +211,9 @@ class PhoneBlockCallsCard extends HTMLElement {
       .details { font-variant-numeric: tabular-nums; }
       .details .time { display: inline-block; }
       .details .number { margin-left: .6em; }
+      .details a.number { color: var(--primary-color); text-decoration: underline; }
+      .details a.number:focus-visible { outline: 2px solid var(--primary-color);
+        outline-offset: 2px; }
       button { flex: none; min-height: 44px; padding: 8px 14px; cursor: pointer;
         color: var(--primary-color); background: var(--card-background-color);
         border: 1px solid var(--divider-color); border-radius: 8px; font: inherit; }
@@ -280,9 +283,18 @@ class PhoneBlockCallsCard extends HTMLElement {
         when.className = "time";
         timeSpans.push(when);
         when.textContent = this.formatTime(call, text, this._sampleTimes.get(data));
-        const number = document.createElement("span");
+        const linkNumber = /^[0-9]|^\+[0-9]/.test(call.number || "") &&
+          (call.assessment === "name_pattern" || !display.trim() || numberDisplay || spamMarker);
+        const number = document.createElement(linkNumber ? "a" : "span");
         number.className = "number";
         number.textContent = displayNumber;
+        if (linkNumber) {
+          number.setAttribute("href",
+            `https://phoneblock.net/phoneblock/nums/${encodeURIComponent(call.number)}`);
+          number.setAttribute("target", "_blank");
+          number.setAttribute("rel", "noopener noreferrer");
+          number.addEventListener("click", (event) => event.stopPropagation());
+        }
         details.append(when, number);
         caller.append(name, details);
         row.append(caller);
@@ -315,9 +327,9 @@ class PhoneBlockCallsCard extends HTMLElement {
             for (const item of this._buttons.get(call.number) || []) item.disabled = true;
             try {
               await this._hass.callService("phoneblock",
-                report ? "report_spam" : "mark_not_spam", {
+                report ? "report_spam" : "add_to_whitelist", {
                   number: call.number,
-                  config_entry_id: data.config_entry_id,
+                  device_id: data.device_id,
                 });
               this.notify(text.success);
             } catch (error) {

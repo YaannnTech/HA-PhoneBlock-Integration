@@ -274,7 +274,7 @@ icons that reflect their purpose and, for some entities, their state.
 | Community blocklist | Diagnostic sensor | Number of entries in the community blocklist. |
 | Personal blocklist | Diagnostic sensor | Number of entries in the personal blocklist. |
 | Last blocklist check | Diagnostic timestamp sensor | Time of the last blocklist sync attempt. |
-| Blocklist update | Diagnostic sensor | Current, Outdated or Error, with the last update time and any error as attributes. |
+| Blocklist update | Diagnostic sensor | Current, Outdated or Error, with the last successful update time and any error as attributes. |
 | SIP registration | Problem binary sensor | OK when registered; Problem when not registered. |
 | Account | Diagnostic problem binary sensor | OK when an account is linked and accepted; Problem when not. |
 
@@ -283,7 +283,7 @@ icons that reflect their purpose and, for some entities, their state.
 PhoneBlock syncs the blocklist once a day. The Blocklist update sensor shows
 Error when the last attempt failed, Outdated when the last known success is
 more than 26 hours old, and Current when it is no older than 26 hours. It is
-unknown if no success is known and no failure is reported. The `last_update`
+unknown if no success is known and no failure is reported. The `last_success`
 attribute holds the time of the last successful update (`None` when none is
 known). The `last_error` attribute is only present while the last attempt
 failed and holds its error message. The time of the last attempt is the Last
@@ -308,6 +308,7 @@ the call and can be used in automations:
 | `display` | Caller display text from the router, for example a contact name. |
 | `assessment` | Verdict of PhoneBlock, for example `spam_list`. |
 | `blocked` | `true` if the call was blocked as spam. |
+| `device_id` | Device registry ID used to select this PhoneBlock for actions. |
 
 The sensor updates within 60 seconds of a call. Its attributes are kept in the
 Home Assistant history.
@@ -371,14 +372,19 @@ The default title is localized, for example `PhoneBlock: Letzte Anrufe` in Germa
 
 The card needs no entity. It gets the recent calls directly from the
 integration over Home Assistant's own connection to the browser, and updates
-when the call list changes. With more than one PhoneBlock, choose the device in
-the card; otherwise the card asks for it.
+when the call list changes. With more than one PhoneBlock, choose a device in
+the card to select it explicitly. Otherwise, the card uses the only loaded
+PhoneBlock or asks for a device if it cannot choose one.
 
 Each row shows the caller name when available or PhoneBlock's verdict, with
 the time and number below. A status symbol in front marks contacts (check),
 spam verdicts (cross) and unknown callers (question mark); other rows have
 none. Numbers use international formatting when possible, using PhoneBlock's
 dial prefix or the Home Assistant country as a fallback.
+
+Eligible dialable numbers link to their public PhoneBlock page. Internal codes
+and known contacts are not linked, so contacts are not sent to phoneblock.net
+by a click; name-pattern matches are linked even when a name is shown.
 
 When rating actions are available, spam rows can show `Whitelist`, and unknown,
 suspect, or error rows can show `Spam`. Contact rows never show `Spam`; they show
@@ -391,11 +397,19 @@ with two-digit date and time components. Today and yesterday use localized label
 
 ## Actions
 
-The `phoneblock.report_spam` and `phoneblock.mark_not_spam` services accept a
-required `number` and an optional `config_entry_id`. In the action editor, the
-`PhoneBlock` field picks the entry from a list; leave it empty when only one
-PhoneBlock is set up. The card's buttons send the number as
+The `phoneblock.report_spam` and `phoneblock.add_to_whitelist` services accept a
+required `number` and an optional `device_id`. In the action editor, the
+`PhoneBlock device` field picks the device from a list; leave it empty when only
+one PhoneBlock is set up. The card's buttons send the number as
 PhoneBlock reported it; a service call sends the number it is given.
+
+Each setup path asks for a device name. It is shown on the card and in device
+pickers; the default is `PhoneBlock`, or the lowest unused `PhoneBlock N`.
+Custom names are shown exactly as entered, apart from surrounding whitespace.
+Entity IDs always start with a single `phoneblock_`, followed by the name
+without a leading "PhoneBlock": `PhoneBlock` gives
+`sensor.phoneblock_calls_all_time`, `Keller` or `PhoneBlock Keller` gives
+`sensor.phoneblock_keller_calls_all_time`. Existing entities keep their IDs.
 
 Example script with a number field:
 

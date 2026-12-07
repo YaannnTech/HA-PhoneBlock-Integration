@@ -2,7 +2,17 @@
 
 ## 0.2.0 (unreleased)
 
+- Renames `mark_not_spam` to `add_to_whitelist`.
+- Renames the Blocklist update attribute `last_update` to `last_success`.
+- Adds a device name field to both setup paths (default `PhoneBlock`, or the
+  lowest unused `PhoneBlock N`). Entity IDs start with one `phoneblock_`
+  followed by the name.
+- Selects PhoneBlock devices by device ID in services, the card, and the
+  notification blueprint. The actions' device field provides a device list.
+- Renames sensor entity keys for a consistent scheme and automatically
+  migrates existing entities, keeping their entity IDs and history.
 - Adds entity icons, including state-dependent icons for problem sensors (#9).
+- Links eligible call numbers to their public PhoneBlock pages.
 - Shows SIP registration as a problem sensor: OK when registered, Problem
   when not.
 - Adds persistent all-time call counters computed from the call list and
@@ -18,10 +28,6 @@
   optional `device` option.
 - Adds Repairs warnings for persistent SIP registration and account problems.
 - Adds Reconfigure: A new host for a network device, or finding the app again.
-- Names a network device `PhoneBlock` instead of `PhoneBlock (host)`, so the
-  host no longer appears in entity IDs.
-- The actions' PhoneBlock field picks the entry from a list instead of asking
-  for its ID.
 - Translates the access protection error while polling.
 - The card keeps its styles in its own shadow root and shows a preview in the
   card picker.

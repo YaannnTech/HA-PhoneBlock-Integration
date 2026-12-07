@@ -8,7 +8,20 @@
       },
       "device": {
         "title": "Ger\u00e4t im Netzwerk",
-        "data": {"host": "Host oder IP-Adresse, optional mit Port"}
+        "data": {
+          "host": "Host oder IP-Adresse, optional mit Port",
+          "name": "Name"
+        },
+        "data_description": {
+          "name": "Der Name wird auf der Karte und in Ger\u00e4teauswahlen angezeigt."
+        }
+      },
+      "app": {
+        "title": "PhoneBlock-App",
+        "data": {"name": "Name"},
+        "data_description": {
+          "name": "Der Name wird auf der Karte und in Ger\u00e4teauswahlen angezeigt."
+        }
       },
       "reconfigure": {
         "title": "Ger\u00e4t im Netzwerk",
@@ -43,17 +56,17 @@
   },
   "entity": {
     "sensor": {
-      "total_calls": {"name": "Anrufe (gesamt)"},
-      "spam_blocked": {"name": "Spam geblockt (gesamt)"},
-      "legitimate_calls": {"name": "Legitim (gesamt)"},
-      "call_errors": {"name": "Fehler (gesamt)"},
-      "total_calls_session": {"name": "Anrufe (Sitzung)"},
+      "calls_all_time": {"name": "Anrufe (gesamt)"},
+      "spam_blocked_all_time": {"name": "Spam geblockt (gesamt)"},
+      "legitimate_all_time": {"name": "Legitim (gesamt)"},
+      "errors_all_time": {"name": "Fehler (gesamt)"},
+      "calls_session": {"name": "Anrufe (Sitzung)"},
       "spam_blocked_session": {"name": "Spam geblockt (Sitzung)"},
-      "legitimate_calls_session": {"name": "Legitim (Sitzung)"},
-      "call_errors_session": {"name": "Fehler (Sitzung)"},
+      "legitimate_session": {"name": "Legitim (Sitzung)"},
+      "errors_session": {"name": "Fehler (Sitzung)"},
       "last_call": {"name": "Letzter Anruf"},
-      "community_blocklist_size": {"name": "Community-Blockliste"},
-      "personal_blocklist_size": {"name": "Pers\u00f6nliche Blockliste"},
+      "community_blocklist": {"name": "Community-Blockliste"},
+      "personal_blocklist": {"name": "Pers\u00f6nliche Blockliste"},
       "last_blocklist_check": {"name": "Letzte Blocklisten-Pr\u00fcfung"},
       "blocklist_update": {
         "name": "Blocklisten-Aktualisierung",
@@ -64,7 +77,7 @@
         },
         "state_attributes": {
           "last_error": {"name": "Letzter Fehler"},
-          "last_update": {"name": "Liste aktualisiert"}
+          "last_success": {"name": "Letzte erfolgreiche Aktualisierung"}
         }
       }
     },
@@ -97,30 +110,33 @@
     "no_token": {"message": "PhoneBlock hat keinen Kontotoken."},
     "rate_failed": {"message": "PhoneBlock hat die Bewertung nicht angenommen."},
     "unknown": {"message": "PhoneBlock hat einen unerwarteten Fehler gemeldet."},
-    "entry_required": {"message": "Eine Konfiguration angeben, wenn nicht genau ein PhoneBlock aktiv ist."},
-    "entry_not_found": {"message": "Die ausgew\u00e4hlte PhoneBlock-Konfiguration ist nicht aktiv."}
+    "entry_required": {"message": "Ein Ger\u00e4t angeben, wenn nicht genau ein PhoneBlock aktiv ist."},
+    "entry_not_found": {"message": "Das ausgew\u00e4hlte PhoneBlock-Ger\u00e4t ist nicht aktiv."}
   },
   "services": {
     "report_spam": {
       "name": "Spam melden",
       "description": "Eine Nummer als Spam melden.",
       "fields": {
-        "config_entry_id": {
-          "name": "PhoneBlock",
-          "description": "Leer lassen, wenn nur ein PhoneBlock eingerichtet ist."
+        "device_id": {
+          "name": "PhoneBlock-Ger\u00e4t",
+          "description": "Leer lassen, wenn nur ein PhoneBlock aktiv ist."
         },
         "number": {"name": "Nummer", "description": "Die zu bewertende Telefonnummer."}
       }
     },
-    "mark_not_spam": {
-      "name": "Kein Spam",
+    "add_to_whitelist": {
+      "name": "Zur Whitelist hinzuf\u00fcgen",
       "description": "Eine Nummer zur pers\u00f6nlichen Freigabeliste hinzuf\u00fcgen.",
       "fields": {
-        "config_entry_id": {
-          "name": "PhoneBlock",
-          "description": "Leer lassen, wenn nur ein PhoneBlock eingerichtet ist."
+        "device_id": {
+          "name": "PhoneBlock-Ger\u00e4t",
+          "description": "Leer lassen, wenn nur ein PhoneBlock aktiv ist."
         },
-        "number": {"name": "Nummer", "description": "Die zu bewertende Telefonnummer."}
+        "number": {
+          "name": "Nummer",
+          "description": "Die Telefonnummer, die zur Whitelist hinzugef\u00fcgt werden soll."
+        }
       }
     }
   }

@@ -5,6 +5,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -32,7 +33,7 @@ class StatusBinarySensor(PhoneBlockEntity, BinarySensorEntity):
         self, coordinator: PhoneBlockCoordinator, entry: ConfigEntry, key: str
     ) -> None:
         """Initialize the binary sensor."""
-        super().__init__(coordinator, entry, key)
+        super().__init__(coordinator, entry, Platform.BINARY_SENSOR, key)
         self._key = key
         self._attr_device_class = BinarySensorDeviceClass.PROBLEM
         if key != "sip_registration":

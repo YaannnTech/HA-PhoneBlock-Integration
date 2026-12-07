@@ -1,17 +1,17 @@
 {
   "entity": {
     "sensor": {
-      "total_calls": {"default": "mdi:phone-log"},
+      "calls_all_time": {"default": "mdi:phone-log"},
       "last_call": {"default": "mdi:phone-incoming"},
-      "legitimate_calls": {"default": "mdi:phone-check"},
-      "call_errors": {"default": "mdi:phone-alert"},
-      "spam_blocked": {"default": "mdi:phone-cancel"},
-      "total_calls_session": {"default": "mdi:phone-outline"},
-      "legitimate_calls_session": {"default": "mdi:phone-check-outline"},
+      "legitimate_all_time": {"default": "mdi:phone-check"},
+      "errors_all_time": {"default": "mdi:phone-alert"},
+      "spam_blocked_all_time": {"default": "mdi:phone-cancel"},
+      "calls_session": {"default": "mdi:phone-log-outline"},
+      "legitimate_session": {"default": "mdi:phone-check-outline"},
       "spam_blocked_session": {"default": "mdi:phone-cancel-outline"},
-      "call_errors_session": {"default": "mdi:phone-alert-outline"},
-      "community_blocklist_size": {"default": "mdi:account-group"},
-      "personal_blocklist_size": {"default": "mdi:account-cancel"},
+      "errors_session": {"default": "mdi:phone-alert-outline"},
+      "community_blocklist": {"default": "mdi:account-group"},
+      "personal_blocklist": {"default": "mdi:account-cancel"},
       "last_blocklist_check": {"default": "mdi:update"},
       "blocklist_update": {
         "default": "mdi:playlist-check",

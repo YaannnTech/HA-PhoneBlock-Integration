@@ -9,12 +9,13 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import PhoneBlockCoordinator
-from .entity import PhoneBlockEntity
+from .entity import PhoneBlockEntity, device_id_for_entry
 
 
 async def async_setup_entry(
@@ -29,16 +30,16 @@ async def async_setup_entry(
         + [
             StatusSensor(entry.runtime_data, entry, key, section, field)
             for key, section, field in (
-                ("total_calls", "counters", "all"),
-                ("spam_blocked", "counters", "blocked"),
-                ("legitimate_calls", "counters", "let_through"),
-                ("call_errors", "counters", "errors"),
-                ("total_calls_session", "session_counters", "total"),
+                ("calls_all_time", "counters", "all"),
+                ("spam_blocked_all_time", "counters", "blocked"),
+                ("legitimate_all_time", "counters", "let_through"),
+                ("errors_all_time", "counters", "errors"),
+                ("calls_session", "session_counters", "total"),
                 ("spam_blocked_session", "session_counters", "spam_blocked"),
-                ("legitimate_calls_session", "session_counters", "legitimate"),
-                ("call_errors_session", "session_counters", "errors"),
-                ("community_blocklist_size", "blocklist", "community_size"),
-                ("personal_blocklist_size", "blocklist", "personal_size"),
+                ("legitimate_session", "session_counters", "legitimate"),
+                ("errors_session", "session_counters", "errors"),
+                ("community_blocklist", "blocklist", "community_size"),
+                ("personal_blocklist", "blocklist", "personal_size"),
                 ("last_blocklist_check", "blocklist", "last_update"),
             )
         ]
@@ -57,7 +58,7 @@ class StatusSensor(PhoneBlockEntity, SensorEntity):
         field: str,
     ) -> None:
         """Initialize the status sensor."""
-        super().__init__(coordinator, entry, key)
+        super().__init__(coordinator, entry, Platform.SENSOR, key)
         self._section = section
         self._field = field
         if section == "counters":
@@ -83,8 +84,8 @@ class LastCallSensor(PhoneBlockEntity, SensorEntity):
 
     def __init__(self, coordinator: PhoneBlockCoordinator, entry: ConfigEntry) -> None:
         """Initialize the last call sensor."""
-        super().__init__(coordinator, entry, "last_call")
-        self._entry_id = entry.entry_id
+        super().__init__(coordinator, entry, Platform.SENSOR, "last_call")
+        self._entry = entry
 
     @property
     def native_value(self) -> datetime | None:
@@ -108,7 +109,7 @@ class LastCallSensor(PhoneBlockEntity, SensorEntity):
                 if call
                 else {}
             ),
-            "config_entry_id": self._entry_id,
+            "device_id": device_id_for_entry(self.hass, self._entry),
         }
 
 
@@ -121,7 +122,7 @@ class BlocklistUpdateSensor(PhoneBlockEntity, SensorEntity):
 
     def __init__(self, coordinator: PhoneBlockCoordinator, entry: ConfigEntry) -> None:
         """Initialize the blocklist status sensor."""
-        super().__init__(coordinator, entry, "blocklist_update")
+        super().__init__(coordinator, entry, Platform.SENSOR, "blocklist_update")
 
     @property
     def native_value(self) -> str | None:
@@ -132,7 +133,7 @@ class BlocklistUpdateSensor(PhoneBlockEntity, SensorEntity):
     def extra_state_attributes(self) -> dict:
         """Expose the last successful update and any error text."""
         blocklist = self.coordinator.data["blocklist"]
-        attributes = {"last_update": _iso(blocklist["last_success"])}
+        attributes = {"last_success": _iso(blocklist["last_success"])}
         if blocklist["last_error"] is not None:
             attributes["last_error"] = blocklist["last_error"]
         return attributes

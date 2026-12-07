@@ -1,24 +1,31 @@
 report_spam:
   fields:
-    config_entry_id:
+    device_id:
       required: false
       selector:
-        config_entry:
+        device:
           integration: phoneblock
     number:
       required: true
       example: "+4930123456"
       selector:
         text:
-mark_not_spam:
+      name: Number
+      description: >-
+        The phone number to rate.
+add_to_whitelist:
   fields:
-    config_entry_id:
+    device_id:
       required: false
       selector:
-        config_entry:
+        device:
           integration: phoneblock
     number:
       required: true
       example: "+4930123456"
       selector:
         text:
+      name: Number
+      description: >-
+        The phone number to add
+        to the whitelist.

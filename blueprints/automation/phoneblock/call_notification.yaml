@@ -102,7 +102,7 @@ variables:
         'caller': (call.get('display') or shown) | string} }}
   assessment: "{{ call.get('assessment') or 'unknown' }}"
   blocked: "{{ call.get('blocked') is true }}"
-  entry_id: "{{ call.get('config_entry_id') or '' }}"
+  device_id: "{{ call.get('device_id') or '' }}"
   open_call: "{{ assessment in ['unknown', 'suspect', 'error'] }}"
   # Same rule as the card: a caller name from the phone book is a contact.
   contact: >-
@@ -125,9 +125,9 @@ variables:
     {{ dashboard_path if dashboard_path
        else 'https://phoneblock.net/phoneblock/nums/' ~ (info.number | urlencode)
        if rateable else '' }}
-  spam_id: "PHONEBLOCK_SPAM_{{ entry_id }}_{{ seq }}"
-  whitelist_id: "PHONEBLOCK_WHITELIST_{{ entry_id }}_{{ seq }}"
-  tag: "phoneblock_call_{{ entry_id }}_{{ seq }}"
+  spam_id: "PHONEBLOCK_SPAM_{{ device_id }}_{{ seq }}"
+  whitelist_id: "PHONEBLOCK_WHITELIST_{{ device_id }}_{{ seq }}"
+  tag: "phoneblock_call_{{ device_id }}_{{ seq }}"
   title: "{{ 'PhoneBlock: Call blocked' if blocked else 'PhoneBlock: Call' }}"
   message: "{{ info.caller }}: {{ verdict }}"
 
@@ -205,9 +205,9 @@ actions:
             else:
               - action: >-
                   {{ 'phoneblock.report_spam' if button == 'spam'
-                     else 'phoneblock.mark_not_spam' }}
+                     else 'phoneblock.add_to_whitelist' }}
                 data: >-
-                  {{ {'number': info.number, 'config_entry_id': entry_id} }}
+                  {{ {'number': info.number, 'device_id': device_id} }}
               - action: "{{ phone_action }}"
                 data:
                   title: "PhoneBlock"
