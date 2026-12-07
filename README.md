@@ -1,3 +1,5 @@
+<img src="custom_components/phoneblock/brand/icon.png" alt="PhoneBlock logo" width="96" align="right">
+
 # PhoneBlock Integration for Home Assistant
 
 A Home Assistant integration with a dashboard card for PhoneBlock, whether it
@@ -117,7 +119,7 @@ sections:
 [Actions](#actions) | [Notification blueprint](#notification-blueprint) |
 [Diagnostics](#diagnostics) | [Repairs](#repairs) |
 [Troubleshooting](#troubleshooting) | [Security](#security) |
-[Roadmap](#roadmap) | [License](#license)
+[License](#license)
 
 ## Background
 
@@ -495,11 +497,6 @@ without Ingress authentication. The newest call's details are attributes of
 the Last call sensor, readable by Home Assistant users who can read the sensor,
 and kept in its history. The recent call list goes to any logged-in Home
 Assistant user whose dashboard shows the card; it is not stored.
-
-## Roadmap
-
-- Events.
-- Additional device information.
 
 ## License
 
