@@ -4,8 +4,9 @@
 
 - Renames `mark_not_spam` to `add_to_whitelist`.
 - Renames the Blocklist update attribute `last_update` to `last_success`.
-- Adds a device name field to both setup paths, defaults network device names
-  to `PhoneBlock` or a numbered variant, and uses names in entity IDs.
+- Adds a device name field to both setup paths (default `PhoneBlock`, or the
+  lowest unused `PhoneBlock N`). Entity IDs start with one `phoneblock_`
+  followed by the name.
 - Selects PhoneBlock devices by device ID in services, the card, and the
   notification blueprint. The actions' device field provides a device list.
 - Renames sensor entity keys for a consistent scheme and automatically

@@ -406,6 +406,10 @@ PhoneBlock reported it; a service call sends the number it is given.
 Each setup path asks for a device name. It is shown on the card and in device
 pickers; the default is `PhoneBlock`, or the lowest unused `PhoneBlock N`.
 Custom names are shown exactly as entered, apart from surrounding whitespace.
+Entity IDs always start with a single `phoneblock_`, followed by the name
+without a leading "PhoneBlock": `PhoneBlock` gives
+`sensor.phoneblock_calls_all_time`, `Keller` or `PhoneBlock Keller` gives
+`sensor.phoneblock_keller_calls_all_time`. Existing entities keep their IDs.
 
 Example script with a number field:
 
