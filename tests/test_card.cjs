@@ -234,10 +234,19 @@ async function main() {
       { number: "0123", display: "  ", assessment: "unknown" },
       { number: "0124", display: "  spam_Sales", assessment: "unknown" },
       { number: "0125", display: "Spammer", assessment: "unknown" },
+      { number: "123#", display: "SPAM", assessment: "spam" },
+      { number: "0800*5", display: "Sales", assessment: "name_pattern" },
+      { number: "+4930123456", display: "+4930123456", assessment: "unknown" },
+      { number: "030123456", assessment: "unknown" },
+      { number: "123\n", assessment: "unknown" },
     ], "en", { test_mode: testMode });
     const numbers = rows(links).map((row) => row.children[0].children[1].children[1]);
     assert.deepEqual(numbers.map((number) => number.tag),
-      ["a", "a", "span", "a", "span", "span", "span", "a", "a", "span"]);
+      ["a", "a", "span", "a", "span", "span", "span", "a", "a", "span",
+        "span", "span", "a", "a", "span"]);
+    assert.equal(numbers[12].attributes.href,
+      "https://phoneblock.net/phoneblock/nums/%2B4930123456");
+    assert.equal(numbers[13].attributes.href, "https://phoneblock.net/phoneblock/nums/030123456");
     assert.equal(numbers[0].textContent, "+49 30 123");
     assert.equal(numbers[0].attributes.href, "https://phoneblock.net/phoneblock/nums/%2B4930123");
     assert.equal(numbers[0].attributes.target, "_blank");

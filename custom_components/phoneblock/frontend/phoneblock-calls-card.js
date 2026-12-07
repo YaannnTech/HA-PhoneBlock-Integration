@@ -283,7 +283,7 @@ class PhoneBlockCallsCard extends HTMLElement {
         when.className = "time";
         timeSpans.push(when);
         when.textContent = this.formatTime(call, text, this._sampleTimes.get(data));
-        const linkNumber = /^[0-9]|^\+[0-9]/.test(call.number || "") &&
+        const linkNumber = /^\+?[0-9]+$/.test(call.number || "") &&
           (call.assessment === "name_pattern" || !display.trim() || numberDisplay || spamMarker);
         const number = document.createElement(linkNumber ? "a" : "span");
         number.className = "number";
