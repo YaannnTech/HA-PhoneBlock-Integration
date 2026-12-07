@@ -29,16 +29,16 @@ async def async_setup_entry(
         + [
             StatusSensor(entry.runtime_data, entry, key, section, field)
             for key, section, field in (
-                ("total_calls", "counters", "all"),
-                ("spam_blocked", "counters", "blocked"),
-                ("legitimate_calls", "counters", "let_through"),
-                ("call_errors", "counters", "errors"),
-                ("total_calls_session", "session_counters", "total"),
+                ("calls_all_time", "counters", "all"),
+                ("spam_blocked_all_time", "counters", "blocked"),
+                ("legitimate_all_time", "counters", "let_through"),
+                ("errors_all_time", "counters", "errors"),
+                ("calls_session", "session_counters", "total"),
                 ("spam_blocked_session", "session_counters", "spam_blocked"),
-                ("legitimate_calls_session", "session_counters", "legitimate"),
-                ("call_errors_session", "session_counters", "errors"),
-                ("community_blocklist_size", "blocklist", "community_size"),
-                ("personal_blocklist_size", "blocklist", "personal_size"),
+                ("legitimate_session", "session_counters", "legitimate"),
+                ("errors_session", "session_counters", "errors"),
+                ("community_blocklist", "blocklist", "community_size"),
+                ("personal_blocklist", "blocklist", "personal_size"),
                 ("last_blocklist_check", "blocklist", "last_update"),
             )
         ]

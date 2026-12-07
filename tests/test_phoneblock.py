@@ -966,6 +966,147 @@ def _entity_state(hass, entry, platform, key):
     return hass.states.get(entity_id)
 
 
+async def test_sensor_unique_id_migration_preserves_entity_ids(hass, entry, api_mock):
+    """Migrate old sensor keys while preserving customized entity IDs."""
+    migrations = {
+        "total_calls": "calls_all_time",
+        "spam_blocked": "spam_blocked_all_time",
+        "legitimate_calls": "legitimate_all_time",
+        "call_errors": "errors_all_time",
+        "total_calls_session": "calls_session",
+        "legitimate_calls_session": "legitimate_session",
+        "call_errors_session": "errors_session",
+        "community_blocklist_size": "community_blocklist",
+        "personal_blocklist_size": "personal_blocklist",
+    }
+    registry = er.async_get(hass)
+    entity_ids = {}
+    for old_key in migrations:
+        entity_ids[old_key] = registry.async_get_or_create(
+            "sensor",
+            DOMAIN,
+            f"{entry.entry_id}_{old_key}",
+            suggested_object_id=f"custom_{old_key}",
+            config_entry=entry,
+        ).entity_id
+    unrecognized = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{entry.entry_id}_total_calls_extra",
+        suggested_object_id="custom_unrecognized",
+        config_entry=entry,
+    )
+    binary_sensor = registry.async_get_or_create(
+        "binary_sensor",
+        DOMAIN,
+        f"{entry.entry_id}_total_calls",
+        suggested_object_id="custom_binary_sensor",
+        config_entry=entry,
+    )
+    other_platform = registry.async_get_or_create(
+        "sensor",
+        "another_integration",
+        f"{entry.entry_id}_total_calls",
+        suggested_object_id="custom_other_platform",
+        config_entry=entry,
+    )
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+
+    for old_key, new_key in migrations.items():
+        entity_id = entity_ids[old_key]
+        assert registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{entry.entry_id}_{old_key}"
+        ) is None
+        assert (
+            registry.async_get_entity_id(
+                "sensor", DOMAIN, f"{entry.entry_id}_{new_key}"
+            )
+            == entity_id
+        )
+    assert (
+        registry.async_get(unrecognized.entity_id).unique_id == unrecognized.unique_id
+    )
+    assert (
+        registry.async_get(binary_sensor.entity_id).unique_id == binary_sensor.unique_id
+    )
+    assert registry.async_get(other_platform.entity_id).unique_id == (
+        other_platform.unique_id
+    )
+    assert len(
+        [
+            entity
+            for entity in registry.entities.get_entries_for_config_entry_id(
+                entry.entry_id
+            )
+            if entity.domain == "sensor" and entity.platform == DOMAIN
+        ]
+    ) == 14
+
+
+async def test_sensor_unique_id_migration_is_idempotent(hass, entry, api_mock):
+    """Leave migrated sensor IDs unchanged on subsequent setup."""
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{entry.entry_id}_total_calls",
+        suggested_object_id="custom_total_calls",
+        config_entry=entry,
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    before = {
+        entity.unique_id: entity.entity_id
+        for entity in registry.entities.get_entries_for_config_entry_id(entry.entry_id)
+    }
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+
+    after = {
+        entity.unique_id: entity.entity_id
+        for entity in registry.entities.get_entries_for_config_entry_id(entry.entry_id)
+    }
+    assert after == before
+
+
+async def test_sensor_unique_id_migration_conflict_does_not_raise(
+    hass, entry, api_mock, caplog
+):
+    """Keep the old ID and log when a target unique ID already exists."""
+    registry = er.async_get(hass)
+    old_entity = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{entry.entry_id}_total_calls",
+        suggested_object_id="custom_total_calls",
+        config_entry=entry,
+    )
+    new_entity = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{entry.entry_id}_calls_all_time",
+        suggested_object_id="custom_calls_all_time",
+        config_entry=entry,
+    )
+
+    with caplog.at_level("WARNING", logger="custom_components.phoneblock"):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+
+    assert (
+        registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{entry.entry_id}_total_calls"
+        )
+        == old_entity.entity_id
+    )
+    assert (
+        registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{entry.entry_id}_calls_all_time"
+        )
+        == new_entity.entity_id
+    )
+    assert "already exists" in caplog.text
+
+
 async def test_call_counters_seed_refresh_and_reload(hass, entry, aioclient_mock):
     """Count first assessments once and persist totals across entry reloads."""
     assessments = [
@@ -994,10 +1135,10 @@ async def test_call_counters_seed_refresh_and_reload(hass, entry, aioclient_mock
     expected = {"last_seq": 10, "all": 9, "blocked": 4, "let_through": 4, "errors": 1}
     assert coordinator.counters == expected
     for key, value in (
-        ("total_calls", 9),
-        ("spam_blocked", 4),
-        ("legitimate_calls", 4),
-        ("call_errors", 1),
+        ("calls_all_time", 9),
+        ("spam_blocked_all_time", 4),
+        ("legitimate_all_time", 4),
+        ("errors_all_time", 1),
     ):
         state = _entity_state(hass, entry, "sensor", key)
         assert state.state == str(value)
@@ -1041,17 +1182,17 @@ async def test_session_counters_and_reset(hass, entry, aioclient_mock):
     assert await hass.config_entries.async_setup(entry.entry_id)
     registry = er.async_get(hass)
     for key, value in (
-        ("total_calls_session", 12),
+        ("calls_session", 12),
         ("spam_blocked_session", 4),
-        ("legitimate_calls_session", 7),
-        ("call_errors_session", 1),
+        ("legitimate_session", 7),
+        ("errors_session", 1),
     ):
         state = _entity_state(hass, entry, "sensor", key)
         assert state.state == str(value)
         assert "state_class" not in state.attributes
         assert registry.async_get(state.entity_id).entity_category == "diagnostic"
 
-    all_time = _entity_state(hass, entry, "sensor", "spam_blocked")
+    all_time = _entity_state(hass, entry, "sensor", "spam_blocked_all_time")
     assert all_time.entity_id == "sensor.phoneblock_spam_blocked_all_time"
     assert all_time.state == "1"
     entry.runtime_data.client.status = AsyncMock(
@@ -1059,7 +1200,7 @@ async def test_session_counters_and_reset(hass, entry, aioclient_mock):
     )
     await entry.runtime_data.async_refresh()
     assert _entity_state(hass, entry, "sensor", "spam_blocked_session").state == "0"
-    assert _entity_state(hass, entry, "sensor", "spam_blocked").state == "1"
+    assert _entity_state(hass, entry, "sensor", "spam_blocked_all_time").state == "1"
     assert entry.runtime_data.counters["all"] == 1
 
 
@@ -1077,10 +1218,10 @@ async def test_invalid_session_counters(hass, entry, api_mock, invalid):
     )
     await entry.runtime_data.async_refresh()
     for key in (
-        "total_calls_session",
+        "calls_session",
         "spam_blocked_session",
-        "legitimate_calls_session",
-        "call_errors_session",
+        "legitimate_session",
+        "errors_session",
     ):
         assert _entity_state(hass, entry, "sensor", key).state == "unknown"
 
@@ -1094,10 +1235,10 @@ async def test_missing_session_counters(hass, entry, api_mock, counters):
     )
     await entry.runtime_data.async_refresh()
     for key in (
-        "total_calls_session",
+        "calls_session",
         "spam_blocked_session",
-        "legitimate_calls_session",
-        "call_errors_session",
+        "legitimate_session",
+        "errors_session",
     ):
         assert _entity_state(hass, entry, "sensor", key).state == "unknown"
 
@@ -1367,8 +1508,8 @@ async def test_status_entities_and_firmware(hass, entry, api_mock):
     states = {
         key: _entity_state(hass, entry, "sensor", key)
         for key in (
-            "community_blocklist_size",
-            "personal_blocklist_size",
+            "community_blocklist",
+            "personal_blocklist",
             "last_blocklist_check",
         )
     }
@@ -1378,13 +1519,13 @@ async def test_status_entities_and_firmware(hass, entry, api_mock):
     ]
     expected = datetime.fromtimestamp((1796489473 - 55978) // 60 * 60, UTC)
     assert datetime.fromisoformat(states["last_blocklist_check"].state) == expected
-    for key in ("community_blocklist_size", "personal_blocklist_size"):
+    for key in ("community_blocklist", "personal_blocklist"):
         assert states[key].attributes["state_class"] == "measurement"
     assert states["last_blocklist_check"].attributes["device_class"] == "timestamp"
     entity_registry = er.async_get(hass)
     for key in (
-        "community_blocklist_size",
-        "personal_blocklist_size",
+        "community_blocklist",
+        "personal_blocklist",
         "last_blocklist_check",
     ):
         entity_id = entity_registry.async_get_entity_id(
@@ -1508,8 +1649,8 @@ async def test_invalid_status_fields(hass, entry, api_mock, status):
     )
     if "sip" not in status or status["sip"] != STATUS["sip"]:
         for key in (
-            "community_blocklist_size",
-            "personal_blocklist_size",
+            "community_blocklist",
+            "personal_blocklist",
         ):
             assert _entity_state(hass, entry, "sensor", key).state == "unknown"
         for key in ("sip_registration", "account"):

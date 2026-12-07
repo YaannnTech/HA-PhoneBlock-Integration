@@ -2,6 +2,8 @@
 
 ## 0.2.0 (unreleased)
 
+- Renames sensor entity keys for a consistent scheme and automatically
+  migrates existing entities, keeping their entity IDs and history.
 - Adds entity icons, including state-dependent icons for problem sensors (#9).
 - Shows SIP registration as a problem sensor: OK when registered, Problem
   when not.
