@@ -5,7 +5,7 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import (
@@ -14,6 +14,7 @@ from homeassistant.helpers.dispatcher import (
 )
 
 from .const import DOMAIN
+from .entity import device_id_for_entry
 
 
 def calls_signal(entry_id: str) -> str:
@@ -33,7 +34,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_subscribe_calls)
 
 
-def _payload(entry: ConfigEntry) -> dict[str, Any]:
+def _payload(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     """Build the card data, or an unavailable marker."""
     # Not the entry state: it is not LOADED yet while the entry notifies at
     # the end of its setup, and still LOADED while it unloads.
@@ -42,10 +43,13 @@ def _payload(entry: ConfigEntry) -> dict[str, Any]:
         coordinator = None
     data = coordinator.data if coordinator is not None else None
     if data is None or not coordinator.last_update_success:
-        return {"available": False, "config_entry_id": entry.entry_id}
+        return {
+            "available": False,
+            "device_id": device_id_for_entry(hass, entry),
+        }
     return {
         "available": True,
-        "config_entry_id": entry.entry_id,
+        "device_id": device_id_for_entry(hass, entry),
         "calls": data["calls"],
         "fetched_at": data["fetched_at"],
         "token_set": data["phoneblock"]["token_set"] is True,
@@ -53,12 +57,10 @@ def _payload(entry: ConfigEntry) -> dict[str, Any]:
 
 
 def _resolve_entry(hass: HomeAssistant, device_id: str | None) -> ConfigEntry | None:
-    """Find the entry for a device, or the only entry when none is given."""
-    entries = hass.config_entries.async_entries(DOMAIN)
+    """Find a loaded entry for a device, or the only loaded entry."""
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
     if device_id is None:
-        loaded = [entry for entry in entries if entry.state is ConfigEntryState.LOADED]
-        candidates = loaded if len(loaded) == 1 else entries
-        return candidates[0] if len(candidates) == 1 else None
+        return entries[0] if len(entries) == 1 else None
     device = dr.async_get(hass).async_get(device_id)
     if device is None:
         return None
@@ -83,7 +85,10 @@ def ws_subscribe_calls(
     device_id = msg.get("device_id")
     entry = _resolve_entry(hass, device_id)
     if entry is None:
-        if device_id is None and len(hass.config_entries.async_entries(DOMAIN)) > 1:
+        if (
+            device_id is None
+            and len(hass.config_entries.async_loaded_entries(DOMAIN)) != 1
+        ):
             connection.send_error(
                 msg["id"], "device_required", "Choose a PhoneBlock device"
             )
@@ -99,7 +104,7 @@ def ws_subscribe_calls(
     def forward() -> None:
         # The coordinator polls every minute; send only when the card data
         # changed, so most polls send nothing.
-        payload = _payload(entry)
+        payload = _payload(hass, entry)
         if sent and sent[0] == payload:
             return
         sent[:] = [deepcopy(payload)]

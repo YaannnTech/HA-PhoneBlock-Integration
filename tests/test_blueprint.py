@@ -36,7 +36,7 @@ def _call(seq, assessment="unknown", number="+4930765432", blocked=False, displa
         "display": display,
         "assessment": assessment,
         "blocked": blocked,
-        "config_entry_id": "entry1",
+        "device_id": "device1",
         "device_class": "timestamp",
     }
 
@@ -58,7 +58,7 @@ async def setup(hass):
     notify = async_mock_service(hass, "notify", "mobile_app_test_phone")
     other = async_mock_service(hass, "notify", "pushover")
     spam = async_mock_service(hass, "phoneblock", "report_spam")
-    whitelist = async_mock_service(hass, "phoneblock", "mark_not_spam")
+    whitelist = async_mock_service(hass, "phoneblock", "add_to_whitelist")
 
     async def start(**inputs):
         config = {
@@ -100,17 +100,17 @@ async def test_spam_button_reports_number(hass, setup):
     data = notify[0].data
     assert data["message"] == "+49 30 765432: Unknown caller"
     assert data["data"]["actions"] == [
-        {"action": "PHONEBLOCK_SPAM_entry1_2", "title": "Spam"}
+        {"action": "PHONEBLOCK_SPAM_device1_2", "title": "Spam"}
     ]
-    assert data["data"]["tag"] == "phoneblock_call_entry1_2"
+    assert data["data"]["tag"] == "phoneblock_call_device1_2"
     url = "https://phoneblock.net/phoneblock/nums/%2B4930765432"
     assert data["data"]["clickAction"] == url
     assert data["data"]["url"] == url
-    await _press(hass, "PHONEBLOCK_SPAM_entry1_1")
+    await _press(hass, "PHONEBLOCK_SPAM_device1_1")
     assert spam == []
-    await _press(hass, "PHONEBLOCK_SPAM_entry1_2")
+    await _press(hass, "PHONEBLOCK_SPAM_device1_2")
     assert len(spam) == 1
-    assert spam[0].data == {"number": "+4930765432", "config_entry_id": "entry1"}
+    assert spam[0].data == {"number": "+4930765432", "device_id": "device1"}
     assert whitelist == []
     assert notify[-1].data["message"] == "+49 30 765432 reported as spam."
 
@@ -120,7 +120,7 @@ async def test_test_mode_sends_nothing(hass, setup):
     start, notify, _, spam, _ = setup
     await start(test_mode=True)
     await _new_call(hass, 2)
-    await _press(hass, "PHONEBLOCK_SPAM_entry1_2")
+    await _press(hass, "PHONEBLOCK_SPAM_device1_2")
     assert spam == []
     assert notify[-1].data["title"] == "PhoneBlock: Test mode"
 
@@ -133,8 +133,12 @@ async def test_blocked_call_offers_whitelist_when_selected(hass, setup):
     assert notify[0].data["title"] == "PhoneBlock: Call blocked"
     assert notify[0].data["message"] == "+49 30 765432: Blocked (community blocklist)"
     assert notify[0].data["data"]["actions"][0]["title"] == "Whitelist"
-    await _press(hass, "PHONEBLOCK_WHITELIST_entry1_2")
+    await _press(hass, "PHONEBLOCK_WHITELIST_device1_2")
     assert len(whitelist) == 1
+    assert whitelist[0].data == {
+        "number": "+4930765432",
+        "device_id": "device1",
+    }
 
 
 async def test_filters_and_no_button_for_anonymous(hass, setup):

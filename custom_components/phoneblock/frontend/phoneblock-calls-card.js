@@ -315,9 +315,9 @@ class PhoneBlockCallsCard extends HTMLElement {
             for (const item of this._buttons.get(call.number) || []) item.disabled = true;
             try {
               await this._hass.callService("phoneblock",
-                report ? "report_spam" : "mark_not_spam", {
+                report ? "report_spam" : "add_to_whitelist", {
                   number: call.number,
-                  config_entry_id: data.config_entry_id,
+                  device_id: data.device_id,
                 });
               this.notify(text.success);
             } catch (error) {

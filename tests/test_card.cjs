@@ -104,7 +104,7 @@ function setup(calls, language = "en", config = {}, callService = async () => {}
   card.hass = {
     language,
     connection: connection({
-      available: true, calls, token_set: true, config_entry_id: "entry",
+      available: true, calls, token_set: true, device_id: "device",
     }),
     callService,
   };
@@ -411,15 +411,15 @@ async function main() {
   await Promise.resolve();
   await Promise.resolve();
   assert.deepEqual(actions[0], ["phoneblock", "report_spam", {
-    number: "+49123", config_entry_id: "entry",
+    number: "+49123", device_id: "device",
   }]);
   assert.equal(card.event.type, "hass-notification");
   actionButtons(card)[1].emit("click");
   dialogButtons(card)[1].emit("click");
   await Promise.resolve();
   await Promise.resolve();
-  assert.deepEqual(actions[1], ["phoneblock", "mark_not_spam", {
-    number: "+49125", config_entry_id: "entry",
+  assert.deepEqual(actions[1], ["phoneblock", "add_to_whitelist", {
+    number: "+49125", device_id: "device",
   }]);
   actionButtons(card)[0].emit("click");
   assert.equal(key(card._dialog, "Escape").prevented, true);

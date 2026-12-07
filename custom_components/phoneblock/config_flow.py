@@ -2,7 +2,8 @@
 
 import voluptuous as vol
 from homeassistant import config_entries
-from homeassistant.const import CONF_HOST
+from homeassistant.const import CONF_HOST, CONF_NAME
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.hassio import is_hassio
 from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig
@@ -52,6 +53,26 @@ class PhoneBlockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
+    def _default_name(self) -> str:
+        """Return the first unused default device name."""
+        titles = {
+            entry.title for entry in self.hass.config_entries.async_entries(DOMAIN)
+        }
+        if "PhoneBlock" not in titles:
+            return "PhoneBlock"
+        suffix = 2
+        while f"PhoneBlock {suffix}" in titles:
+            suffix += 1
+        return f"PhoneBlock {suffix}"
+
+    def _name_schema(self, user_input=None):
+        """Build the setup name field with its current suggested value."""
+        default = self._default_name()
+        return self.add_suggested_values_to_schema(
+            vol.Schema({vol.Required(CONF_NAME, default=default): cv.string}),
+            user_input or {CONF_NAME: default},
+        )
+
     async def async_step_user(self, user_input=None):
         """Choose the connection type."""
         options = [KIND_DEVICE]
@@ -91,6 +112,12 @@ class PhoneBlockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_app(self, user_input=None):
         """Discover, validate, and save the app slug."""
+        if user_input is None:
+            return self.async_show_form(
+                step_id="app",
+                data_schema=self._name_schema(),
+            )
+        name = user_input[CONF_NAME].strip() or self._default_name()
         try:
             slug = find_app(self.hass)
             await self.async_set_unique_id(slug)
@@ -101,7 +128,7 @@ class PhoneBlockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 reason=err.code if err.code in APP_ERRORS else "unknown"
             )
         return self.async_create_entry(
-            title="PhoneBlock", data={CONF_KIND: KIND_APP, CONF_SLUG: slug}
+            title=name, data={CONF_KIND: KIND_APP, CONF_SLUG: slug}
         )
 
     async def async_step_device(self, user_input=None):
@@ -109,18 +136,27 @@ class PhoneBlockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors = {}
         if user_input is not None:
             host = user_input[CONF_HOST]
+            name = user_input[CONF_NAME].strip() or self._default_name()
             await self.async_set_unique_id(host)
             self._abort_if_unique_id_configured()
             if (error := await self._async_validate_device(host)) is None:
-                # No host in the title: it would end up in every entity ID.
                 return self.async_create_entry(
-                    title="PhoneBlock",
+                    title=name,
                     data={CONF_KIND: KIND_DEVICE, CONF_HOST: host},
                 )
             errors["base"] = error
+        default_name = self._default_name()
         return self.async_show_form(
             step_id="device",
-            data_schema=vol.Schema({vol.Required(CONF_HOST): normalize_host}),
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(
+                    {
+                        vol.Required(CONF_HOST): normalize_host,
+                        vol.Required(CONF_NAME, default=default_name): cv.string,
+                    }
+                ),
+                user_input or {CONF_NAME: default_name},
+            ),
             errors=errors,
         )
 

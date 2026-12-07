@@ -25,6 +25,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
+from homeassistant.util import slugify
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.phoneblock.api import PhoneBlockClient, PhoneBlockError
@@ -49,6 +50,26 @@ def test_entity_icon_translation_keys():
         assert set(icons[platform]) == set(translations[platform])
 
 
+def test_service_translations_use_whitelist_language():
+    """Keep the renamed service and its number description accurate."""
+    base = Path("custom_components/phoneblock")
+    for language, service_name, number_description in (
+        ("en", "Add to whitelist", "The phone number to add to the whitelist."),
+        (
+            "de",
+            "Zur Whitelist hinzuf\u00fcgen",
+            "Die Telefonnummer, die zur Whitelist hinzugef\u00fcgt werden soll.",
+        ),
+    ):
+        translations = json.loads(
+            (base / "translations" / f"{language}.json").read_text()
+        )
+        service = translations["services"]["add_to_whitelist"]
+        assert service["name"] == service_name
+        assert service["fields"]["number"]["description"] == number_description
+        assert "rate" not in service["fields"]["number"]["description"].lower()
+
+
 async def test_device_flow(hass: HomeAssistant, aioclient_mock):
     """Validate a network device before creating its entry."""
     aioclient_mock.get(f"{BASE}/api/status", json=STATUS)
@@ -63,13 +84,44 @@ async def test_device_flow(hass: HomeAssistant, aioclient_mock):
             result["flow_id"], {"kind": "device"}
         )
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"host": "phoneblock.test"}
+            result["flow_id"],
+            {"host": "phoneblock.test", "name": "  my Keller  "},
         )
         await hass.async_block_till_done()
         await hass.config_entries.async_unload(result["result"].entry_id)
     assert result["type"] == "create_entry"
-    assert result["title"] == "PhoneBlock"
+    assert result["title"] == "my Keller"
     assert result["data"]["host"].startswith("phoneblock.test")
+
+
+async def test_device_flow_default_name_uses_lowest_free_suffix(hass, aioclient_mock):
+    """Use the lowest unused default name when the submitted name is empty."""
+    for title in ("PhoneBlock", "PhoneBlock 3"):
+        MockConfigEntry(
+            domain=DOMAIN,
+            title=title,
+            unique_id=f"{title}.test",
+            data={"kind": "device", "host": f"{title}.test"},
+        ).add_to_hass(hass)
+    aioclient_mock.get(f"{BASE}/api/status", json=STATUS)
+    with (
+        patch("custom_components.phoneblock.async_setup_entry", return_value=True),
+        patch("custom_components.phoneblock.async_unload_entry", return_value=True),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"kind": "device"}
+        )
+        assert result["data_schema"]({"host": "phoneblock.test"})["name"] == (
+            "PhoneBlock 2"
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"host": "phoneblock.test", "name": " "}
+        )
+        await hass.async_block_till_done()
+    assert result["title"] == "PhoneBlock 2"
 
 
 async def test_reconfigure_device_host(hass, aioclient_mock):
@@ -95,6 +147,7 @@ async def test_reconfigure_device_host(hass, aioclient_mock):
     assert result["reason"] == "reconfigure_successful"
     assert entry.data["host"] == "phoneblock.test:80"
     assert entry.unique_id == "phoneblock.test:80"
+    assert entry.title == "PhoneBlock"
 
 
 async def test_reconfigure_device_errors(hass, aioclient_mock):
@@ -217,6 +270,9 @@ async def test_app_not_found(hass):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"kind": "app"}
         )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"name": "PhoneBlock"}
+        )
     assert result["reason"] == "app_not_found"
 
 
@@ -250,6 +306,9 @@ async def test_app_flow_http_errors(hass, aioclient_mock, status, reason):
         )
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"kind": "app"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"name": "PhoneBlock"}
         )
     assert result["reason"] == reason
 
@@ -357,10 +416,15 @@ async def test_app_flow(hass, aioclient_mock):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"kind": "app"}
         )
+        assert result["step_id"] == "app"
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"name": " phoneBlock Keller "}
+        )
         await hass.async_block_till_done()
         await hass.config_entries.async_unload(result["result"].entry_id)
     assert result["type"] == "create_entry"
     assert result["data"] == {"kind": "app", "slug": "abc_phoneblock_dongle"}
+    assert result["title"] == "phoneBlock Keller"
 
 
 @pytest.mark.parametrize(
@@ -745,7 +809,8 @@ async def test_card_url_tracks_file_content(hass, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "service,path", [("report_spam", "/api/rate"), ("mark_not_spam", "/api/whitelist")]
+    "service,path",
+    [("report_spam", "/api/rate"), ("add_to_whitelist", "/api/whitelist")],
 )
 async def test_service_success(hass, entry, api_mock, service, path):
     """Send the correct form and force a full refresh after each action."""
@@ -966,6 +1031,63 @@ def _entity_state(hass, entry, platform, key):
     return hass.states.get(entity_id)
 
 
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("PhoneBlock", "sensor.phoneblock_calls_all_time"),
+        ("phoneBlock", "sensor.phoneblock_calls_all_time"),
+        ("Keller", "sensor.phoneblock_keller_calls_all_time"),
+        ("Fritzbox Keller", "sensor.phoneblock_fritzbox_keller_calls_all_time"),
+        ("PhoneBlock Keller", "sensor.phoneblock_keller_calls_all_time"),
+        ("PHONEBLOCK-Keller", "sensor.phoneblock_keller_calls_all_time"),
+        ("PhoneBlockKeller", "sensor.phoneblock_keller_calls_all_time"),
+    ],
+)
+async def test_sensor_entity_ids_follow_device_name(
+    hass, entry, api_mock, title, expected
+):
+    """Derive entity IDs from names after one optional PhoneBlock prefix."""
+    hass.config_entries.async_update_entry(entry, title=title)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert _entity_state(hass, entry, "sensor", "calls_all_time").entity_id == expected
+
+
+async def test_sensor_entity_id_registry_wins_and_collision_suffixes(
+    hass, entry, api_mock
+):
+    """Keep registered IDs and suffix a new requested ID occupied elsewhere."""
+    registry = er.async_get(hass)
+    custom = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{entry.entry_id}_calls_all_time",
+        suggested_object_id="my_phoneblock_calls",
+        config_entry=entry,
+    )
+    registry.async_get_or_create(
+        "sensor",
+        "another_integration",
+        "occupied",
+        suggested_object_id="phoneblock_spam_blocked_all_time",
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert _entity_state(hass, entry, "sensor", "calls_all_time").entity_id == (
+        custom.entity_id
+    )
+    assert (
+        _entity_state(hass, entry, "sensor", "spam_blocked_all_time").entity_id
+        == "sensor.phoneblock_spam_blocked_all_time_2"
+    )
+
+
+def test_sensor_keys_match_english_name_slugs():
+    """Keep all translation keys aligned with their established English slugs."""
+    strings = json.loads(Path("custom_components/phoneblock/strings.json").read_text())
+    for entities in strings["entity"].values():
+        for key, definition in entities.items():
+            assert slugify(definition["name"]) == key
+
+
 async def test_sensor_unique_id_migration_preserves_entity_ids(hass, entry, api_mock):
     """Migrate old sensor keys while preserving customized entity IDs."""
     migrations = {
@@ -1015,9 +1137,12 @@ async def test_sensor_unique_id_migration_preserves_entity_ids(hass, entry, api_
 
     for old_key, new_key in migrations.items():
         entity_id = entity_ids[old_key]
-        assert registry.async_get_entity_id(
-            "sensor", DOMAIN, f"{entry.entry_id}_{old_key}"
-        ) is None
+        assert (
+            registry.async_get_entity_id(
+                "sensor", DOMAIN, f"{entry.entry_id}_{old_key}"
+            )
+            is None
+        )
         assert (
             registry.async_get_entity_id(
                 "sensor", DOMAIN, f"{entry.entry_id}_{new_key}"
@@ -1033,15 +1158,18 @@ async def test_sensor_unique_id_migration_preserves_entity_ids(hass, entry, api_
     assert registry.async_get(other_platform.entity_id).unique_id == (
         other_platform.unique_id
     )
-    assert len(
-        [
-            entity
-            for entity in registry.entities.get_entries_for_config_entry_id(
-                entry.entry_id
-            )
-            if entity.domain == "sensor" and entity.platform == DOMAIN
-        ]
-    ) == 14
+    assert (
+        len(
+            [
+                entity
+                for entity in registry.entities.get_entries_for_config_entry_id(
+                    entry.entry_id
+                )
+                if entity.domain == "sensor" and entity.platform == DOMAIN
+            ]
+        )
+        == 14
+    )
 
 
 async def test_sensor_unique_id_migration_is_idempotent(hass, entry, api_mock):
@@ -1093,9 +1221,7 @@ async def test_sensor_unique_id_migration_conflict_does_not_raise(
         assert await hass.config_entries.async_setup(entry.entry_id)
 
     assert (
-        registry.async_get_entity_id(
-            "sensor", DOMAIN, f"{entry.entry_id}_total_calls"
-        )
+        registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_total_calls")
         == old_entity.entity_id
     )
     assert (
@@ -1434,7 +1560,7 @@ async def test_last_call_and_empty_list(hass, entry, aioclient_mock):
             "display",
             "assessment",
             "blocked",
-            "config_entry_id",
+            "device_id",
         )
     } == {
         "seq": 4,
@@ -1443,7 +1569,9 @@ async def test_last_call_and_empty_list(hass, entry, aioclient_mock):
         "display": "Caller",
         "assessment": "name_pattern",
         "blocked": True,
-        "config_entry_id": entry.entry_id,
+        "device_id": dr.async_entries_for_config_entry(
+            dr.async_get(hass), entry.entry_id
+        )[0].id,
     }
     coordinator = entry.runtime_data
     coordinator.client.calls = AsyncMock(return_value={"total": 0, "calls": []})
@@ -1825,20 +1953,20 @@ async def test_concurrent_refreshes_fetch_calls_in_order(hass, entry):
 
 
 async def test_service_entry_validation(hass, entry, api_mock):
-    """Reject an explicitly selected entry that is not active."""
+    """Reject an explicitly selected device that is not active."""
     assert await hass.config_entries.async_setup(entry.entry_id)
     with pytest.raises(ServiceValidationError) as caught:
         await hass.services.async_call(
             DOMAIN,
             "report_spam",
-            {"number": "+491234", "config_entry_id": "missing"},
+            {"number": "+491234", "device_id": "missing"},
             blocking=True,
         )
     assert caught.value.translation_key == "entry_not_found"
 
 
 async def test_service_loaded_entries(hass, entry, api_mock):
-    """Only loaded PhoneBlock entries may receive service actions."""
+    """Resolve services by device and require a device when two are loaded."""
     second = MockConfigEntry(
         domain=DOMAIN,
         title="Second",
@@ -1854,31 +1982,39 @@ async def test_service_loaded_entries(hass, entry, api_mock):
         "http://second.test/api/calls?limit=200", json={"total": 0, "calls": []}
     )
     api_mock.post("http://second.test/api/rate", json={"ok": True})
+    api_mock.post("http://second.test/api/whitelist", json={"ok": True})
+    api_mock.post(f"{BASE}/api/rate", json={"ok": True})
+    api_mock.post(f"{BASE}/api/whitelist", json={"ok": True})
     assert await hass.config_entries.async_setup(entry.entry_id)
     second.add_to_hass(hass)
-
-    with pytest.raises(ServiceValidationError) as caught:
-        await hass.services.async_call(
-            DOMAIN,
-            "report_spam",
-            {"number": "+491234", "config_entry_id": second.entry_id},
-            blocking=True,
-        )
-    assert caught.value.translation_key == "entry_not_found"
     assert await hass.config_entries.async_setup(second.entry_id)
     with pytest.raises(ServiceValidationError) as caught:
         await hass.services.async_call(
             DOMAIN, "report_spam", {"number": "+491234"}, blocking=True
         )
     assert caught.value.translation_key == "entry_required"
+    first_device = dr.async_entries_for_config_entry(
+        dr.async_get(hass), entry.entry_id
+    )[0]
+    second_device = dr.async_entries_for_config_entry(
+        dr.async_get(hass), second.entry_id
+    )[0]
     await hass.services.async_call(
         DOMAIN,
         "report_spam",
-        {"number": "+491234", "config_entry_id": second.entry_id},
+        {"number": "+491234", "device_id": first_device.id},
         blocking=True,
     )
+    await hass.services.async_call(
+        DOMAIN,
+        "add_to_whitelist",
+        {"number": "+491235", "device_id": second_device.id},
+        blocking=True,
+    )
+    assert any(str(call[1]) == f"{BASE}/api/rate" for call in api_mock.mock_calls)
     assert any(
-        str(call[1]) == "http://second.test/api/rate" for call in api_mock.mock_calls
+        str(call[1]) == "http://second.test/api/whitelist"
+        for call in api_mock.mock_calls
     )
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert await hass.config_entries.async_unload(second.entry_id)
@@ -1890,7 +2026,8 @@ async def test_service_loaded_entries(hass, entry, api_mock):
 
 
 @pytest.mark.parametrize(
-    "service,path", [("report_spam", "/api/rate"), ("mark_not_spam", "/api/whitelist")]
+    "service,path",
+    [("report_spam", "/api/rate"), ("add_to_whitelist", "/api/whitelist")],
 )
 @pytest.mark.parametrize(
     "status,code,key",
@@ -2002,7 +2139,7 @@ async def test_blocklist_success_persists_across_reload(hass, entry, api_mock):
     coordinator = entry.runtime_data
     assert coordinator.last_blocklist_success == expected
     state = _entity_state(hass, entry, "sensor", "blocklist_update")
-    assert datetime.fromisoformat(state.attributes["last_update"]) == expected
+    assert datetime.fromisoformat(state.attributes["last_success"]) == expected
     await _refresh(coordinator, _blocklist_status(last_ago_s=100000))
     assert coordinator.last_blocklist_success == expected
     for kwargs in ({"last_ok": False}, {"running": True}, {"ever_ran": False}):
@@ -2026,7 +2163,7 @@ async def test_blocklist_unknown_until_success_observed(hass, entry, aioclient_m
     state = _entity_state(hass, entry, "sensor", "blocklist_update")
     assert state.state == "unknown"
     assert "last_error" not in state.attributes
-    assert state.attributes["last_update"] is None
+    assert state.attributes["last_success"] is None
     assert "last_attempt" not in state.attributes
     await _refresh(entry.runtime_data, _blocklist_status(last_ok=False, running=True))
     assert _entity_state(hass, entry, "sensor", "blocklist_update").state == "error"
@@ -2073,7 +2210,7 @@ async def test_blocklist_status_attributes_and_category(hass, entry, api_mock):
     assert state.state == "error"
     assert state.attributes["last_error"] == "no route"
     expected = datetime.fromtimestamp((1796489473 - 55978) // 60 * 60, UTC)
-    assert state.attributes["last_update"] == expected.isoformat()
+    assert state.attributes["last_success"] == expected.isoformat()
     assert "last_attempt" not in state.attributes
     registry = er.async_get(hass)
     assert registry.async_get(state.entity_id).entity_category == "diagnostic"
@@ -2104,7 +2241,7 @@ def test_blocklist_icons_use_translation_keys():
         assert "blocklist_update" not in translations["entity"]["binary_sensor"]
     german = json.loads((base / "translations" / "de.json").read_text())
     attributes = german["entity"]["sensor"]["blocklist_update"]["state_attributes"]
-    assert attributes["last_update"]["name"] == "Liste aktualisiert"
+    assert attributes["last_success"]["name"] == "Letzte erfolgreiche Aktualisierung"
 
 
 async def _subscribe(hass, hass_ws_client, **fields):
@@ -2132,7 +2269,9 @@ async def test_card_subscription_payload(hass, entry, api_mock, hass_ws_client):
     _client, data = await _subscribe(hass, hass_ws_client)
     assert data == {
         "available": True,
-        "config_entry_id": entry.entry_id,
+        "device_id": dr.async_entries_for_config_entry(
+            dr.async_get(hass), entry.entry_id
+        )[0].id,
         "calls": [],
         "fetched_at": entry.runtime_data.data["fetched_at"],
         "token_set": True,
@@ -2144,7 +2283,7 @@ async def test_card_subscription_by_device(hass, entry, api_mock, hass_ws_client
     assert await hass.config_entries.async_setup(entry.entry_id)
     device = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0]
     _client, data = await _subscribe(hass, hass_ws_client, device_id=device.id)
-    assert data["config_entry_id"] == entry.entry_id
+    assert data["device_id"] == device.id
     client = await hass_ws_client(hass)
     await client.send_json_auto_id(
         {"type": "phoneblock/calls/subscribe", "device_id": "missing"}
@@ -2154,13 +2293,25 @@ async def test_card_subscription_by_device(hass, entry, api_mock, hass_ws_client
     assert result["error"]["code"] == "not_found"
 
 
-async def test_card_subscription_needs_device_for_two(hass, entry, hass_ws_client):
+async def test_card_subscription_needs_device_for_two(
+    hass, entry, api_mock, hass_ws_client
+):
     """Ask for a device when more than one PhoneBlock is set up."""
     from custom_components.phoneblock.websocket import async_register
 
-    MockConfigEntry(
-        domain=DOMAIN, data=dict(entry.data), unique_id="other"
-    ).add_to_hass(hass)
+    second = MockConfigEntry(
+        domain=DOMAIN,
+        data={"kind": "device", "host": "second.test"},
+        unique_id="second.test",
+    )
+    api_mock.get("http://second.test/api/status", json=STATUS)
+    api_mock.get("http://second.test/api/calls?limit=1", json={"total": 0, "calls": []})
+    api_mock.get(
+        "http://second.test/api/calls?limit=200", json={"total": 0, "calls": []}
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    second.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(second.entry_id)
     client = await hass_ws_client(hass)
     async_register(hass)
     await client.send_json_auto_id({"type": "phoneblock/calls/subscribe"})
@@ -2198,7 +2349,7 @@ async def test_card_subscription_updates_and_reload(
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     event = await _next(client)
-    assert event == {"available": False, "config_entry_id": entry.entry_id}
+    assert event == {"available": False, "device_id": data["device_id"]}
     assert await hass.config_entries.async_setup(entry.entry_id)
     event = await _next(client)
     assert event["available"] is True

@@ -17,6 +17,7 @@ from homeassistant.exceptions import (
     ServiceValidationError,
 )
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -83,16 +84,25 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     async_register_websocket(hass)
 
     async def handle_action(call: ServiceCall) -> None:
-        """Rate a number on one configured dongle."""
-        entries = hass.config_entries.async_loaded_entries(DOMAIN)
-        entry_id = call.data.get("config_entry_id")
-        if entry_id is None:
-            if len(entries) != 1:
+        """Apply an action to one configured PhoneBlock device."""
+        loaded_entries = hass.config_entries.async_loaded_entries(DOMAIN)
+        device_id = call.data.get("device_id")
+        if device_id is None:
+            if len(loaded_entries) != 1:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key="entry_required"
                 )
-            entry_id = entries[0].entry_id
-        entry = next((entry for entry in entries if entry.entry_id == entry_id), None)
+            entry = loaded_entries[0]
+        else:
+            device = dr.async_get(hass).async_get(device_id)
+            entry = next(
+                (
+                    entry
+                    for entry in loaded_entries
+                    if device is not None and entry.entry_id in device.config_entries
+                ),
+                None,
+            )
         if entry is None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="entry_not_found"
@@ -116,11 +126,11 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
     schema = vol.Schema(
         {
-            vol.Optional("config_entry_id"): cv.string,
+            vol.Optional("device_id"): cv.string,
             vol.Required("number"): cv.string,
         }
     )
-    for service in ("report_spam", "mark_not_spam"):
+    for service in ("report_spam", "add_to_whitelist"):
         hass.services.async_register(DOMAIN, service, handle_action, schema=schema)
     return True
 
