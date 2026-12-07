@@ -8,7 +8,7 @@ from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, call, patch
+from unittest.mock import AsyncMock, Mock, call, patch
 
 import aiohttp
 import pytest
@@ -36,6 +36,7 @@ from custom_components.phoneblock.config_flow import (
 from custom_components.phoneblock.const import DOMAIN
 from custom_components.phoneblock.coordinator import PhoneBlockCoordinator
 from custom_components.phoneblock.diagnostics import async_get_config_entry_diagnostics
+from custom_components.phoneblock.entity import device_id_for_entry
 from custom_components.phoneblock.numbers import format_numbers
 from tests.conftest import BASE, STATUS
 
@@ -48,6 +49,31 @@ def test_entity_icon_translation_keys():
     assert set(icons) == {"sensor", "binary_sensor"}
     for platform in icons:
         assert set(icons[platform]) == set(translations[platform])
+    assert icons["sensor"]["calls_session"]["default"] == "mdi:phone-log-outline"
+
+
+@pytest.mark.parametrize("modern", [True, False])
+@pytest.mark.parametrize("found", [True, False])
+def test_device_id_for_entry_uses_available_registry_api(hass, entry, modern, found):
+    """Look up the entry's device using the supported registry API."""
+    device = SimpleNamespace(id="device-id") if found else None
+    lookup = Mock(return_value=device)
+    if modern:
+        legacy = Mock(side_effect=AssertionError("Deprecated lookup called"))
+        registry = SimpleNamespace(
+            async_get_device_by_identifier=lookup, async_get_device=legacy
+        )
+    else:
+        registry = SimpleNamespace(async_get_device=lookup)
+    with patch(
+        "custom_components.phoneblock.entity.dr.async_get", return_value=registry
+    ):
+        assert device_id_for_entry(hass, entry) == ("device-id" if found else None)
+    if modern:
+        lookup.assert_called_once_with((DOMAIN, entry.entry_id), entry.entry_id)
+        legacy.assert_not_called()
+    else:
+        lookup.assert_called_once_with({(DOMAIN, entry.entry_id)}, set())
 
 
 def test_service_translations_use_whitelist_language():
@@ -742,6 +768,7 @@ async def test_card_calls(hass, entry, aioclient_mock, hass_ws_client):
         {
             "number": str(i),
             "assessment": "spam_list",
+            "display": "SPAM: Sales",
             "epoch_s": 1,
             "label": "(DE) 0123",
             "location": "Berlin",
@@ -763,6 +790,9 @@ async def test_card_calls(hass, entry, aioclient_mock, hass_ws_client):
     _client, data = await _subscribe(hass, hass_ws_client)
     assert len(data["calls"]) == 25
     assert data["calls"][0]["display_number"] == "0"
+    assert data["calls"][0]["number"] == "0"
+    assert data["calls"][0]["display"] == "SPAM: Sales"
+    assert data["calls"][0]["assessment"] == "spam_list"
     assert "secret" not in data["calls"][0]
     assert "location" not in data["calls"][0]
     assert {

@@ -6,7 +6,7 @@
       "legitimate_all_time": {"default": "mdi:phone-check"},
       "errors_all_time": {"default": "mdi:phone-alert"},
       "spam_blocked_all_time": {"default": "mdi:phone-cancel"},
-      "calls_session": {"default": "mdi:phone-outline"},
+      "calls_session": {"default": "mdi:phone-log-outline"},
       "legitimate_session": {"default": "mdi:phone-check-outline"},
       "spam_blocked_session": {"default": "mdi:phone-cancel-outline"},
       "errors_session": {"default": "mdi:phone-alert-outline"},

@@ -20,10 +20,12 @@ def device_id_for_entry(
 ) -> str | None:
     """Return the device registry ID, or None before the device exists."""
     registry = dr.async_get(hass)
-    device = registry.async_get_device(
-        {(DOMAIN, entry.entry_id)},
-        set(),
-    )
+    identifier = (DOMAIN, entry.entry_id)
+    if hasattr(registry, "async_get_device_by_identifier"):
+        lookup = registry.async_get_device_by_identifier
+        device = lookup(identifier, entry.entry_id)
+    else:
+        device = registry.async_get_device({identifier}, set())
     return device.id if device is not None else None
 
 

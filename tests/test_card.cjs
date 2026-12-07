@@ -221,6 +221,36 @@ async function main() {
   assert.match(callers.shadowRoot.children[0].children[0].textContent,
     /button \{ flex: none; min-height: 44px/);
 
+  for (const testMode of [false, true]) {
+    const links = setup([
+      { number: "+4930123", display_number: "+49 30 123", display: "SPAM: Sales",
+        assessment: "spam" },
+      { number: "123", display: "123", assessment: "legitimate" },
+      { number: "456", display: "Jane Doe", assessment: "legitimate" },
+      { number: "789", display: "Sales", assessment: "name_pattern" },
+      { number: "**622", display: "SPAM", assessment: "spam" },
+      { number: "*21#", assessment: "unknown" },
+      { number: "+", assessment: "unknown" },
+      { number: "0123", display: "  ", assessment: "unknown" },
+      { number: "0124", display: "  spam_Sales", assessment: "unknown" },
+      { number: "0125", display: "Spammer", assessment: "unknown" },
+    ], "en", { test_mode: testMode });
+    const numbers = rows(links).map((row) => row.children[0].children[1].children[1]);
+    assert.deepEqual(numbers.map((number) => number.tag),
+      ["a", "a", "span", "a", "span", "span", "span", "a", "a", "span"]);
+    assert.equal(numbers[0].textContent, "+49 30 123");
+    assert.equal(numbers[0].attributes.href, "https://phoneblock.net/phoneblock/nums/%2B4930123");
+    assert.equal(numbers[0].attributes.target, "_blank");
+    assert.equal(numbers[0].attributes.rel, "noopener noreferrer");
+    const event = { stopPropagation() { this.stopped = true; } };
+    numbers[0].emit("click", event);
+    assert.equal(event.stopped, true);
+    const css = links.shadowRoot.children[0].children[0].textContent;
+    assert.match(css, /color: var\(--primary-color\)/);
+    assert.match(css, /text-decoration: underline/);
+    assert.match(css, /:focus-visible/);
+  }
+
   const realNow = Date.now;
   const now = new Date(2025, 2, 31, 12, 30).getTime();
   Date.now = () => now;

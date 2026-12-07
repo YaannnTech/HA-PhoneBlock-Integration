@@ -382,6 +382,10 @@ spam verdicts (cross) and unknown callers (question mark); other rows have
 none. Numbers use international formatting when possible, using PhoneBlock's
 dial prefix or the Home Assistant country as a fallback.
 
+Eligible dialable numbers link to their public PhoneBlock page. Internal codes
+and known contacts are not linked, so contacts are not sent to phoneblock.net
+by a click; name-pattern matches are linked even when a name is shown.
+
 When rating actions are available, spam rows can show `Whitelist`, and unknown,
 suspect, or error rows can show `Spam`. Contact rows never show `Spam`; they show
 `Whitelist` only when their verdict is spam.

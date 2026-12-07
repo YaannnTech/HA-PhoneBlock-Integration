@@ -11,6 +11,7 @@
 - Renames sensor entity keys for a consistent scheme and automatically
   migrates existing entities, keeping their entity IDs and history.
 - Adds entity icons, including state-dependent icons for problem sensors (#9).
+- Links eligible call numbers to their public PhoneBlock pages.
 - Shows SIP registration as a problem sensor: OK when registered, Problem
   when not.
 - Adds persistent all-time call counters computed from the call list and
