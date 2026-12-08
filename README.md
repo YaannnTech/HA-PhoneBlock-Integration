@@ -178,8 +178,12 @@ what PhoneBlock did and let you rate calls from Home Assistant.
 
 **The integration**, in Home Assistant:
 
-- Provides a Last call sensor for automations and call counters (all time and
-  current session, like the PhoneBlock web UI).
+- Provides a Last call sensor for automations.
+- Keeps all-time call counters running. PhoneBlock keeps its own counters only
+  in memory, so every restart, update or power cut sets them back to zero. The
+  integration stores its totals in Home Assistant and keeps counting across
+  PhoneBlock and Home Assistant restarts. Session counters, like the ones in the
+  PhoneBlock web UI, are there too. See [Call counters](#call-counters).
 - Shows the SIP registration, account and blocklist status, and raises Repairs
   warnings for SIP and account problems.
 - Offers Spam and Whitelist actions for scripts and automations.
@@ -316,6 +320,10 @@ The sensor updates within 60 seconds of a call. Its attributes are kept in the
 Home Assistant history.
 
 ### Call counters
+
+PhoneBlock keeps its call counters only in memory: Every restart, update or
+power cut sets the counters in its web UI back to zero. The integration keeps
+its own all-time counters in Home Assistant, so the totals keep growing.
 
 The integration has two sets of counters. All-time counters come from the call
 list and count each call once. They survive PhoneBlock and Home Assistant
