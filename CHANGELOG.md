@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-09)
 
 ### Breaking changes
 
@@ -22,10 +22,11 @@
 
 ### Changes
 
-- Calls without caller ID show `Rejected` with a grey cross in the recent
-  calls card, and the grey text `no caller ID` instead of a number. The text
-  also replaces the raw word (such as `anonymous`) or the dash for every
-  call without a usable number. Such rows have no link and no button.
+- The recent calls card shows the grey text `no caller ID` instead of the
+  raw word (such as `anonymous`) or the dash for every call without a usable
+  number. Such rows have no link and no button. With dongle firmware that
+  rejects calls without caller ID (PhoneBlock pull request
+  haumacher/phoneblock#854), these calls show `Rejected` with a grey cross.
 - Counts the new `anonymous` assessment as blocked in the all-time counters
   and lists it under its own key in the call summary. This needs dongle
   firmware with the suppressed-number announcement (PhoneBlock pull request
