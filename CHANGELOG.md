@@ -12,9 +12,10 @@
   - `sensor.phoneblock_spam_blocked_session` is now
     `sensor.phoneblock_blocked_session`.
 
-  History and long-term statistics move to the new IDs. Dashboards,
-  automations, scripts and templates that use the old IDs do not update
-  themselves: Replace the old IDs there by hand. Entity IDs you renamed
+  Home Assistant moves history and long-term statistics to the new IDs,
+  unless it still has old data under a new ID from an earlier entity.
+  Dashboards, automations, scripts and templates that use the old IDs do not
+  update themselves: Replace the old IDs there by hand. Entity IDs you renamed
   yourself stay as they are. If a PhoneBlock device has its own name, the
   IDs contain it as well, for example
   `sensor.phoneblock_kitchen_blocked_all_time`.

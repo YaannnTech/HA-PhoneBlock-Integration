@@ -388,8 +388,8 @@ PhoneBlock or asks for a device if it cannot choose one.
 
 Each row shows the caller name when available or PhoneBlock's verdict, with
 the time and number below. A status symbol in front marks contacts (check),
-spam verdicts (cross) and unknown callers (question mark); other rows have
-none. Numbers use international formatting when possible, using PhoneBlock's
+spam verdicts (red cross), rejected calls without caller ID (grey cross) and
+unknown callers (question mark); other rows have none. Numbers use international formatting when possible, using PhoneBlock's
 dial prefix or the Home Assistant country as a fallback.
 
 A call without caller ID shows `Rejected` (`Abgewiesen` in German) in a

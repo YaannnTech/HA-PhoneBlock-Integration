@@ -171,6 +171,11 @@ async def test_rejected_call_without_caller_id_texts(hass, setup):
     assert notify[0].data["title"] == "PhoneBlock: Call rejected"
     assert notify[0].data["message"] == "No caller ID: Rejected (no caller ID)"
     assert "actions" not in notify[0].data["data"]
+    # A display name from the network does not replace the withheld number.
+    await _new_call(
+        hass, 3, assessment="anonymous", number="", blocked=True, display="Anonymous"
+    )
+    assert notify[1].data["message"] == "No caller ID: Rejected (no caller ID)"
 
 
 async def test_same_call_and_restart_do_not_notify(hass, setup):

@@ -274,9 +274,10 @@ class PhoneBlockCallsCard extends HTMLElement {
         const name = document.createElement("div");
         const spamMarker = /^[ \t]*spam(?:$|[:\s\-_.])/i.test(display);
         // A withheld caller may still send a name such as "Anonymous"; it is
-        // never a contact, so the verdict stays in the name slot.
+        // never a contact, so the verdict stays in the name slot. A contact
+        // with a real number keeps its name, even one like "Private".
         const contactName = numberDisplay || spamMarker || call.assessment === "name_pattern" ||
-          call.assessment === "anonymous" || SUPPRESSED.test(display.trim())
+          call.assessment === "anonymous" || (suppressed && SUPPRESSED.test(display.trim()))
           ? "" : display;
         const spamVerdict = BLOCKED.includes(call.assessment) ||
           call.assessment === "suspect";

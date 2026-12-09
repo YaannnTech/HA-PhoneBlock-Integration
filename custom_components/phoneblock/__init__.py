@@ -219,7 +219,10 @@ async def _async_migrate_sensor_unique_ids(
             old_key in _SENSOR_ENTITY_ID_RENAMES
             and entity_entry.entity_id
             == default_entity_id(entry, Platform.SENSOR, old_key)
+            # A state without a registry entry (for example a YAML sensor)
+            # also blocks the ID; renaming onto it would fail the setup.
             and registry.async_get(new_entity_id) is None
+            and hass.states.async_available(new_entity_id)
         ):
             changes["new_entity_id"] = new_entity_id
         return changes

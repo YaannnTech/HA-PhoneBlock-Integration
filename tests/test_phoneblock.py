@@ -1186,6 +1186,30 @@ async def test_blocked_sensor_rename_keeps_entity_id_when_target_taken(
     )
 
 
+async def test_blocked_sensor_rename_skips_target_used_by_a_state(
+    hass, entry, api_mock
+):
+    """A state without a registry entry blocks the new ID; setup still works."""
+    registry = er.async_get(hass)
+    old = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{entry.entry_id}_spam_blocked_all_time",
+        suggested_object_id="phoneblock_spam_blocked_all_time",
+        config_entry=entry,
+    )
+    hass.states.async_set("sensor.phoneblock_blocked_all_time", "1")
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+
+    assert (
+        registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{entry.entry_id}_blocked_all_time"
+        )
+        == old.entity_id
+    )
+
+
 async def test_sensor_unique_id_migration_preserves_entity_ids(hass, entry, api_mock):
     """Migrate old sensor keys while preserving customized entity IDs."""
     migrations = {

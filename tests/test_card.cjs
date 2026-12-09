@@ -196,6 +196,13 @@ async function main() {
     assert.equal(primary(rows(anonymous)[1]).className.includes("anonymous"), false);
   }
 
+  // A contact with a real number keeps a name that is also a privacy word.
+  const privateContact = setup([{ number: "+4930765432", display: "Private",
+    assessment: "unknown", epoch_s: 1 }], "en");
+  assert.equal(primary(rows(privateContact)[0]).textContent, "Private");
+  assert.equal(primary(rows(privateContact)[0]).className, "name contact");
+  assert.equal(actionButtons(privateContact).length, 0);
+
   // A display name such as "Anonymous" is not a contact for a withheld caller.
   for (const call of [{ number: "", display: "Anonymous", assessment: "anonymous" },
     { number: "anonymous", display: "Anonymous", assessment: "unknown" }]) {

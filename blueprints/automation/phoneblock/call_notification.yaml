@@ -103,7 +103,8 @@ variables:
     {% set shown = 'No caller ID' if withheld
        else (call.get('display_number') or number) | string %}
     {{ {'number': number, 'shown': shown,
-        'caller': (call.get('display') or shown) | string} }}
+        'caller': (shown if withheld else call.get('display') or shown)
+                  | string} }}
   assessment: "{{ call.get('assessment') or 'unknown' }}"
   blocked: "{{ call.get('blocked') is true }}"
   device_id: "{{ call.get('device_id') or '' }}"
