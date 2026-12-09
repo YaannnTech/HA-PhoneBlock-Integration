@@ -468,6 +468,11 @@ async def test_app_flow(hass, aioclient_mock):
         ("123", "+49 123"),
         ("1", "1"),
         ("anonymous", "anonymous"),
+        ("Withheld", "Withheld"),
+        ("RESTRICTED", "RESTRICTED"),
+        ("private", "private"),
+        ("unavailable", "unavailable"),
+        ("Unknown", "Unknown"),
         ("12abc34", "12abc34"),
         ("", ""),
         (None, ""),
@@ -1098,15 +1103,15 @@ async def test_sensor_entity_id_registry_wins_and_collision_suffixes(
         "sensor",
         "another_integration",
         "occupied",
-        suggested_object_id="phoneblock_spam_blocked_all_time",
+        suggested_object_id="phoneblock_blocked_all_time",
     )
     assert await hass.config_entries.async_setup(entry.entry_id)
     assert _entity_state(hass, entry, "sensor", "calls_all_time").entity_id == (
         custom.entity_id
     )
     assert (
-        _entity_state(hass, entry, "sensor", "spam_blocked_all_time").entity_id
-        == "sensor.phoneblock_spam_blocked_all_time_2"
+        _entity_state(hass, entry, "sensor", "blocked_all_time").entity_id
+        == "sensor.phoneblock_blocked_all_time_2"
     )
 
 
@@ -1118,11 +1123,98 @@ def test_sensor_keys_match_english_name_slugs():
             assert slugify(definition["name"]) == key
 
 
+async def test_blocked_sensor_rename_moves_default_entity_ids(hass, entry, api_mock):
+    """Rename the Spam blocked keys and their default entity IDs."""
+    registry = er.async_get(hass)
+    default_all_time = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{entry.entry_id}_spam_blocked_all_time",
+        suggested_object_id="phoneblock_spam_blocked_all_time",
+        config_entry=entry,
+    )
+    custom_session = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{entry.entry_id}_spam_blocked_session",
+        suggested_object_id="my_blocked_counter",
+        config_entry=entry,
+    )
+    assert default_all_time.entity_id == "sensor.phoneblock_spam_blocked_all_time"
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+
+    all_time = registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{entry.entry_id}_blocked_all_time"
+    )
+    assert all_time == "sensor.phoneblock_blocked_all_time"
+    assert registry.async_get("sensor.phoneblock_spam_blocked_all_time") is None
+    assert (
+        registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{entry.entry_id}_blocked_session"
+        )
+        == custom_session.entity_id
+    )
+
+
+async def test_blocked_sensor_rename_keeps_entity_id_when_target_taken(
+    hass, entry, api_mock
+):
+    """Keep the old entity ID when another entity already uses the new one."""
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "sensor",
+        "another_integration",
+        "occupied",
+        suggested_object_id="phoneblock_blocked_all_time",
+    )
+    old = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{entry.entry_id}_spam_blocked_all_time",
+        suggested_object_id="phoneblock_spam_blocked_all_time",
+        config_entry=entry,
+    )
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+
+    assert (
+        registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{entry.entry_id}_blocked_all_time"
+        )
+        == old.entity_id
+    )
+
+
+async def test_blocked_sensor_rename_skips_target_used_by_a_state(
+    hass, entry, api_mock
+):
+    """A state without a registry entry blocks the new ID; setup still works."""
+    registry = er.async_get(hass)
+    old = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{entry.entry_id}_spam_blocked_all_time",
+        suggested_object_id="phoneblock_spam_blocked_all_time",
+        config_entry=entry,
+    )
+    hass.states.async_set("sensor.phoneblock_blocked_all_time", "1")
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+
+    assert (
+        registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{entry.entry_id}_blocked_all_time"
+        )
+        == old.entity_id
+    )
+
+
 async def test_sensor_unique_id_migration_preserves_entity_ids(hass, entry, api_mock):
     """Migrate old sensor keys while preserving customized entity IDs."""
     migrations = {
         "total_calls": "calls_all_time",
-        "spam_blocked": "spam_blocked_all_time",
+        "spam_blocked": "blocked_all_time",
         "legitimate_calls": "legitimate_all_time",
         "call_errors": "errors_all_time",
         "total_calls_session": "calls_session",
@@ -1130,6 +1222,7 @@ async def test_sensor_unique_id_migration_preserves_entity_ids(hass, entry, api_
         "call_errors_session": "errors_session",
         "community_blocklist_size": "community_blocklist",
         "personal_blocklist_size": "personal_blocklist",
+        "spam_blocked_session": "blocked_session",
     }
     registry = er.async_get(hass)
     entity_ids = {}
@@ -1276,6 +1369,7 @@ async def test_call_counters_seed_refresh_and_reload(hass, entry, aioclient_mock
         "suspect",
         "unknown",
         "other",
+        "anonymous",
     ]
     rows = [
         {"seq": seq, "assessment": assessment, "number": str(seq)}
@@ -1283,16 +1377,16 @@ async def test_call_counters_seed_refresh_and_reload(hass, entry, aioclient_mock
     ][::-1]
     aioclient_mock.get(f"{BASE}/api/status", json=STATUS)
     aioclient_mock.get(
-        f"{BASE}/api/calls?limit=1", json={"total": 10, "calls": rows[:1]}
+        f"{BASE}/api/calls?limit=1", json={"total": 11, "calls": rows[:1]}
     )
-    aioclient_mock.get(f"{BASE}/api/calls?limit=200", json={"total": 10, "calls": rows})
+    aioclient_mock.get(f"{BASE}/api/calls?limit=200", json={"total": 11, "calls": rows})
     assert await hass.config_entries.async_setup(entry.entry_id)
     coordinator = entry.runtime_data
-    expected = {"last_seq": 10, "all": 9, "blocked": 4, "let_through": 4, "errors": 1}
+    expected = {"last_seq": 11, "all": 10, "blocked": 5, "let_through": 4, "errors": 1}
     assert coordinator.counters == expected
     for key, value in (
-        ("calls_all_time", 9),
-        ("spam_blocked_all_time", 4),
+        ("calls_all_time", 10),
+        ("blocked_all_time", 5),
         ("legitimate_all_time", 4),
         ("errors_all_time", 1),
     ):
@@ -1301,24 +1395,26 @@ async def test_call_counters_seed_refresh_and_reload(hass, entry, aioclient_mock
         assert state.attributes["state_class"] == "total_increasing"
         assert "unit_of_measurement" not in state.attributes
 
-    changed = [{"seq": 11, "assessment": "spam"}, *rows]
+    changed = [{"seq": 12, "assessment": "spam"}, *rows]
     changed[-1]["assessment"] = "legitimate"
-    coordinator.client.calls = AsyncMock(return_value={"total": 11, "calls": changed})
+    summary = coordinator._summarize_calls(rows)
+    assert summary["assessments"]["anonymous"] == 1
+    coordinator.client.calls = AsyncMock(return_value={"total": 12, "calls": changed})
     await coordinator.async_refresh()
     await coordinator.async_refresh()
-    assert coordinator.counters == {**expected, "last_seq": 11, "all": 10, "blocked": 5}
+    assert coordinator.counters == {**expected, "last_seq": 12, "all": 11, "blocked": 6}
     await hass.config_entries.async_unload(entry.entry_id)
     with patch.object(
         PhoneBlockClient,
         "calls",
-        new=AsyncMock(return_value={"total": 11, "calls": changed}),
+        new=AsyncMock(return_value={"total": 12, "calls": changed}),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
     assert entry.runtime_data.counters == {
         **expected,
-        "last_seq": 11,
-        "all": 10,
-        "blocked": 5,
+        "last_seq": 12,
+        "all": 11,
+        "blocked": 6,
     }
     store = entry.runtime_data.store
     await hass.config_entries.async_remove(entry.entry_id)
@@ -1339,7 +1435,7 @@ async def test_session_counters_and_reset(hass, entry, aioclient_mock):
     registry = er.async_get(hass)
     for key, value in (
         ("calls_session", 12),
-        ("spam_blocked_session", 4),
+        ("blocked_session", 4),
         ("legitimate_session", 7),
         ("errors_session", 1),
     ):
@@ -1348,15 +1444,15 @@ async def test_session_counters_and_reset(hass, entry, aioclient_mock):
         assert "state_class" not in state.attributes
         assert registry.async_get(state.entity_id).entity_category == "diagnostic"
 
-    all_time = _entity_state(hass, entry, "sensor", "spam_blocked_all_time")
-    assert all_time.entity_id == "sensor.phoneblock_spam_blocked_all_time"
+    all_time = _entity_state(hass, entry, "sensor", "blocked_all_time")
+    assert all_time.entity_id == "sensor.phoneblock_blocked_all_time"
     assert all_time.state == "1"
     entry.runtime_data.client.status = AsyncMock(
         return_value={**status, "counters": dict.fromkeys(status["counters"], 0)}
     )
     await entry.runtime_data.async_refresh()
-    assert _entity_state(hass, entry, "sensor", "spam_blocked_session").state == "0"
-    assert _entity_state(hass, entry, "sensor", "spam_blocked_all_time").state == "1"
+    assert _entity_state(hass, entry, "sensor", "blocked_session").state == "0"
+    assert _entity_state(hass, entry, "sensor", "blocked_all_time").state == "1"
     assert entry.runtime_data.counters["all"] == 1
 
 
@@ -1375,7 +1471,7 @@ async def test_invalid_session_counters(hass, entry, api_mock, invalid):
     await entry.runtime_data.async_refresh()
     for key in (
         "calls_session",
-        "spam_blocked_session",
+        "blocked_session",
         "legitimate_session",
         "errors_session",
     ):
@@ -1392,7 +1488,7 @@ async def test_missing_session_counters(hass, entry, api_mock, counters):
     await entry.runtime_data.async_refresh()
     for key in (
         "calls_session",
-        "spam_blocked_session",
+        "blocked_session",
         "legitimate_session",
         "errors_session",
     ):

@@ -1,5 +1,7 @@
 // Assessments the dongle blocked, and the ones a user may still rate as spam.
 const BLOCKED = ["spam", "spam_list", "blacklist", "name_pattern"];
+// Number values that mean the caller withheld the caller ID.
+const SUPPRESSED = /^(anonymous|withheld|restricted|private|unavailable|unknown)$/i;
 const OPEN = ["unknown", "suspect", "error"];
 
 class PhoneBlockCallsCard extends HTMLElement {
@@ -170,7 +172,8 @@ class PhoneBlockCallsCard extends HTMLElement {
       blacklist: "Blacklist", spamList: "Blockliste", number: "Nummer", range: "Bereich",
       direct: "direkt", votesRange: "Range", suspect: "SPAM-VERDACHT",
       namePattern: "SPAM (Namensmuster)", legitimate: "Legitim", error: "Fehler",
-      unknown: "Unbekannt", loading: "Wird geladen \u2026",
+      unknown: "Unbekannt", anonymous: "Abgewiesen", noCallerId: "unterdr\u00fcckte Rufnummer",
+      loading: "Wird geladen \u2026",
       deviceRequired: "Bitte ein PhoneBlock-Ger\u00e4t in der Karte ausw\u00e4hlen",
     } : {
       title: "PhoneBlock: Recent Calls", empty: "No calls yet", unavailable: "Unavailable",
@@ -181,7 +184,8 @@ class PhoneBlockCallsCard extends HTMLElement {
       blacklist: "blacklist", spamList: "blocklist", number: "number", range: "range",
       direct: "direct", votesRange: "range", suspect: "SPAM-SUSPECT",
       namePattern: "SPAM (Name Pattern)", legitimate: "Legitimate", error: "Error",
-      unknown: "Unknown", loading: "Loading \u2026",
+      unknown: "Unknown", anonymous: "Rejected", noCallerId: "no caller ID",
+      loading: "Loading \u2026",
       deviceRequired: "Choose a PhoneBlock device in the card settings",
     };
     this._root.replaceChildren();
@@ -204,6 +208,7 @@ class PhoneBlockCallsCard extends HTMLElement {
       .name.spam { color: var(--error-color); }
       .name.spam::before { content: "\\2717"; }
       .name.unknown::before { content: "?"; color: var(--warning-color); }
+      .name.rejected::before { content: "\\2717"; }
       .name.legitimate { color: var(--success-color); }
       .name.secondary, .details { color: var(--secondary-text-color); }
       .details { font-size: .85em; overflow: hidden; text-overflow: ellipsis;
@@ -263,10 +268,16 @@ class PhoneBlockCallsCard extends HTMLElement {
         caller.className = "caller";
         const display = call.display || "";
         const numberDisplay = /\d/.test(display) && /^[+0-9 /().\t-]+$/.test(display);
-        const displayNumber = call.display_number || call.number || "-";
+        const suppressed = !call.number || SUPPRESSED.test(call.number);
+        const displayNumber = suppressed ? text.noCallerId
+          : call.display_number || call.number;
         const name = document.createElement("div");
         const spamMarker = /^[ \t]*spam(?:$|[:\s\-_.])/i.test(display);
-        const contactName = numberDisplay || spamMarker || call.assessment === "name_pattern"
+        // A withheld caller may still send a name such as "Anonymous"; it is
+        // never a contact, so the verdict stays in the name slot. A contact
+        // with a real number keeps its name, even one like "Private".
+        const contactName = numberDisplay || spamMarker || call.assessment === "name_pattern" ||
+          call.assessment === "anonymous" || (suppressed && SUPPRESSED.test(display.trim()))
           ? "" : display;
         const spamVerdict = BLOCKED.includes(call.assessment) ||
           call.assessment === "suspect";
@@ -275,7 +286,8 @@ class PhoneBlockCallsCard extends HTMLElement {
         const verdictText = spamMarker && !spamVerdict
           ? "SPAM" : this.verdict(call, text);
         const unknown = verdictText === text.unknown ? " unknown" : "";
-        name.className = contactName ? "name contact" : `name ${verdictColor}${unknown}`;
+        const rejected = call.assessment === "anonymous" ? " rejected" : "";
+        name.className = contactName ? "name contact" : `name ${verdictColor}${unknown}${rejected}`;
         name.textContent = contactName || verdictText;
         const details = document.createElement("div");
         details.className = "details";
@@ -283,7 +295,7 @@ class PhoneBlockCallsCard extends HTMLElement {
         when.className = "time";
         timeSpans.push(when);
         when.textContent = this.formatTime(call, text, this._sampleTimes.get(data));
-        const linkNumber = /^\+?[0-9]+$/.test(call.number || "") &&
+        const linkNumber = !suppressed && /^\+?[0-9]+$/.test(call.number || "") &&
           (call.assessment === "name_pattern" || !display.trim() || numberDisplay || spamMarker);
         const number = document.createElement(linkNumber ? "a" : "span");
         number.className = "number";
@@ -402,6 +414,7 @@ class PhoneBlockCallsCard extends HTMLElement {
       case "suspect": return `${text.suspect} (${votes})`;
       case "name_pattern": return text.namePattern;
       case "legitimate": return text.legitimate;
+      case "anonymous": return text.anonymous;
       case "test": return "Test";
       case "error": return text.error;
       default: return text.unknown;

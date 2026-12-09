@@ -32,7 +32,11 @@ CALL_FIELDS = (
 _LOGGER = logging.getLogger(__name__)
 FULL_REFRESH_SECONDS = 900
 COUNTER_LIMIT = 200
-BLOCKED_ASSESSMENTS = frozenset({"spam", "spam_list", "blacklist", "name_pattern"})
+# "anonymous" is a call without caller ID that the dongle answers with an
+# announcement; the dongle counts it as blocked.
+BLOCKED_ASSESSMENTS = frozenset(
+    {"spam", "spam_list", "blacklist", "name_pattern", "anonymous"}
+)
 ASSESSMENTS = BLOCKED_ASSESSMENTS | {
     "legitimate",
     "suspect",

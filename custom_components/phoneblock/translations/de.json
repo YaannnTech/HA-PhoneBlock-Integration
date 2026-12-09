@@ -57,11 +57,11 @@
   "entity": {
     "sensor": {
       "calls_all_time": {"name": "Anrufe (gesamt)"},
-      "spam_blocked_all_time": {"name": "Spam geblockt (gesamt)"},
+      "blocked_all_time": {"name": "Blockiert (gesamt)"},
       "legitimate_all_time": {"name": "Legitim (gesamt)"},
       "errors_all_time": {"name": "Fehler (gesamt)"},
       "calls_session": {"name": "Anrufe (Sitzung)"},
-      "spam_blocked_session": {"name": "Spam geblockt (Sitzung)"},
+      "blocked_session": {"name": "Blockiert (Sitzung)"},
       "legitimate_session": {"name": "Legitim (Sitzung)"},
       "errors_session": {"name": "Fehler (Sitzung)"},
       "last_call": {"name": "Letzter Anruf"},

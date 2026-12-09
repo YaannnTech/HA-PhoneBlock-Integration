@@ -46,8 +46,8 @@ sections:
         entity: sensor.phoneblock_calls_all_time
         name: Calls
       - type: tile
-        entity: sensor.phoneblock_spam_blocked_all_time
-        name: Spam blocked
+        entity: sensor.phoneblock_blocked_all_time
+        name: Blocked
         color: red
       - type: tile
         entity: sensor.phoneblock_legitimate_all_time
@@ -64,8 +64,8 @@ sections:
         entity: sensor.phoneblock_calls_session
         name: Calls
       - type: tile
-        entity: sensor.phoneblock_spam_blocked_session
-        name: Spam blocked
+        entity: sensor.phoneblock_blocked_session
+        name: Blocked
         color: red
       - type: tile
         entity: sensor.phoneblock_legitimate_session
@@ -269,11 +269,11 @@ icons that reflect their purpose and, for some entities, their state.
 | Entity | Type | Meaning |
 | --- | --- | --- |
 | Calls (all time) | Sensor | Counted calls, excluding test calls. |
-| Spam blocked (all time) | Sensor | Counted calls blocked by PhoneBlock. |
+| Blocked (all time) | Sensor | Counted calls blocked by PhoneBlock: Spam and rejected calls without caller ID. |
 | Legitimate (all time) | Sensor | Unblocked calls, excluding errors and tests. |
 | Errors (all time) | Sensor | Counted calls with an error assessment. |
 | Calls (session) | Diagnostic sensor | Calls since last restart or reset. |
-| Spam blocked (session) | Diagnostic sensor | Blocked since last restart or reset. |
+| Blocked (session) | Diagnostic sensor | Blocked since last restart or reset. |
 | Legitimate (session) | Diagnostic sensor | Legitimate since last restart or reset. |
 | Errors (session) | Diagnostic sensor | Errors since last restart or reset. |
 | Last call | Timestamp sensor | Newest call time and details for automations. |
@@ -339,11 +339,11 @@ They count since PhoneBlock last restarted or since "reset all counters"
 in the web UI, so they differ from the all-time numbers. In both sets, as in
 the web UI, legitimate includes unknown callers but not blocked calls or errors.
 
-A Statistic card can show spam blocked this week:
+A Statistic card can show the calls blocked this week:
 
 ```yaml
 type: statistic
-entity: sensor.phoneblock_spam_blocked_all_time
+entity: sensor.phoneblock_blocked_all_time
 period:
   calendar:
     period: week
@@ -388,9 +388,19 @@ PhoneBlock or asks for a device if it cannot choose one.
 
 Each row shows the caller name when available or PhoneBlock's verdict, with
 the time and number below. A status symbol in front marks contacts (check),
-spam verdicts (cross) and unknown callers (question mark); other rows have
-none. Numbers use international formatting when possible, using PhoneBlock's
+spam verdicts (red cross), rejected calls without caller ID (grey cross) and
+unknown callers (question mark); other rows have none. Numbers use international formatting when possible, using PhoneBlock's
 dial prefix or the Home Assistant country as a fallback.
+
+A call without caller ID shows `Rejected` (`Abgewiesen` in German) in a
+neutral color with a grey cross, and the grey text `no caller ID` instead of
+a number. The card shows the grey text for an empty number and for the words
+`anonymous`, `withheld`, `restricted`, `private`, `unavailable` and `unknown`,
+whatever the verdict. Such rows never link and never show a button. The
+`Rejected` verdict (assessment `anonymous`) needs dongle firmware with the
+suppressed-number announcement (PhoneBlock pull request
+haumacher/phoneblock#854). Older firmware stores the word as the number, so
+the card shows the grey text with the usual verdict.
 
 Eligible dialable numbers link to their public PhoneBlock page. Internal codes
 and known contacts are not linked, so contacts are not sent to phoneblock.net
@@ -448,6 +458,10 @@ notification such as `+49 30 765432: Unknown caller`.
   for unknown, suspect and error calls, or a `Whitelist` button for blocked
   calls. Pressing it rates the number like the card does. Anonymous calls and
   contacts get no `Spam` button.
+- A call without caller ID shows `No caller ID` instead of the number. When
+  PhoneBlock rejected it with its announcement, the title is
+  `PhoneBlock: Call rejected` and the text `Rejected (no caller ID)`. Such a
+  call counts as blocked, so only `Every call, including blocked ones` sends it.
 - Other notification actions, for example `notify.pushover`, get the same
   message without buttons.
 

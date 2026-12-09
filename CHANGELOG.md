@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+
+- The "Spam blocked" sensors are now "Blocked" (German "Blockiert"), since
+  they also count rejected calls without caller ID. Their entity IDs change
+  with the name:
+  - `sensor.phoneblock_spam_blocked_all_time` is now
+    `sensor.phoneblock_blocked_all_time`.
+  - `sensor.phoneblock_spam_blocked_session` is now
+    `sensor.phoneblock_blocked_session`.
+
+  Home Assistant moves history and long-term statistics to the new IDs,
+  unless it still has old data under a new ID from an earlier entity.
+  Dashboards, automations, scripts and templates that use the old IDs do not
+  update themselves: Replace the old IDs there by hand. Entity IDs you renamed
+  yourself stay as they are. If a PhoneBlock device has its own name, the
+  IDs contain it as well, for example
+  `sensor.phoneblock_kitchen_blocked_all_time`.
+
+### Changes
+
+- Calls without caller ID show `Rejected` with a grey cross in the recent
+  calls card, and the grey text `no caller ID` instead of a number. The text
+  also replaces the raw word (such as `anonymous`) or the dash for every
+  call without a usable number. Such rows have no link and no button.
+- Counts the new `anonymous` assessment as blocked in the all-time counters
+  and lists it under its own key in the call summary. This needs dongle
+  firmware with the suppressed-number announcement (PhoneBlock pull request
+  haumacher/phoneblock#854).
+- Notification blueprint: Calls without caller ID show `No caller ID`
+  instead of the number or the raw word. A rejected call gets the title
+  `PhoneBlock: Call rejected` and the text `Rejected (no caller ID)`. An
+  imported blueprint does not update itself: Use `Re-import blueprint` in
+  its menu under Settings > Automations & scenes > Blueprints to get the new
+  texts. Automations made from it keep working either way.
+
 ## 0.2.0 (2026-12-07)
 
 First public release.
