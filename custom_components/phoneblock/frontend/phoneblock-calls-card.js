@@ -172,7 +172,7 @@ class PhoneBlockCallsCard extends HTMLElement {
       blacklist: "Blacklist", spamList: "Blockliste", number: "Nummer", range: "Bereich",
       direct: "direkt", votesRange: "Range", suspect: "SPAM-VERDACHT",
       namePattern: "SPAM (Namensmuster)", legitimate: "Legitim", error: "Fehler",
-      unknown: "Unbekannt", anonymous: "Abgewiesen", noCallerId: "unterdr\u00fcckt",
+      unknown: "Unbekannt", anonymous: "Abgewiesen", noCallerId: "unterdr\u00fcckte Rufnummer",
       loading: "Wird geladen \u2026",
       deviceRequired: "Bitte ein PhoneBlock-Ger\u00e4t in der Karte ausw\u00e4hlen",
     } : {
@@ -208,6 +208,7 @@ class PhoneBlockCallsCard extends HTMLElement {
       .name.spam { color: var(--error-color); }
       .name.spam::before { content: "\\2717"; }
       .name.unknown::before { content: "?"; color: var(--warning-color); }
+      .name.rejected::before { content: "\\2717"; }
       .name.legitimate { color: var(--success-color); }
       .name.secondary, .details { color: var(--secondary-text-color); }
       .details { font-size: .85em; overflow: hidden; text-overflow: ellipsis;
@@ -272,7 +273,10 @@ class PhoneBlockCallsCard extends HTMLElement {
           : call.display_number || call.number;
         const name = document.createElement("div");
         const spamMarker = /^[ \t]*spam(?:$|[:\s\-_.])/i.test(display);
-        const contactName = numberDisplay || spamMarker || call.assessment === "name_pattern"
+        // A withheld caller may still send a name such as "Anonymous"; it is
+        // never a contact, so the verdict stays in the name slot.
+        const contactName = numberDisplay || spamMarker || call.assessment === "name_pattern" ||
+          call.assessment === "anonymous" || SUPPRESSED.test(display.trim())
           ? "" : display;
         const spamVerdict = BLOCKED.includes(call.assessment) ||
           call.assessment === "suspect";
@@ -281,7 +285,8 @@ class PhoneBlockCallsCard extends HTMLElement {
         const verdictText = spamMarker && !spamVerdict
           ? "SPAM" : this.verdict(call, text);
         const unknown = verdictText === text.unknown ? " unknown" : "";
-        name.className = contactName ? "name contact" : `name ${verdictColor}${unknown}`;
+        const rejected = call.assessment === "anonymous" ? " rejected" : "";
+        name.className = contactName ? "name contact" : `name ${verdictColor}${unknown}${rejected}`;
         name.textContent = contactName || verdictText;
         const details = document.createElement("div");
         details.className = "details";

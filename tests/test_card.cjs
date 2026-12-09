@@ -183,16 +183,25 @@ async function main() {
     assert.match(card.shadowRoot.children[0].children[0].textContent, /var\(--success-color\)/);
   }
 
-  for (const [language, verdict, noId] of [["de", "Abgewiesen", "unterdr\u00fcckt"],
+  for (const [language, verdict, noId] of [["de", "Abgewiesen", "unterdr\u00fcckte Rufnummer"],
     ["en", "Rejected", "no caller ID"]]) {
     const anonymous = setup([{ number: "", assessment: "anonymous", epoch_s: 1 },
       { number: "Anonymous", assessment: "unknown", epoch_s: 1 }], language);
     const first = rows(anonymous)[0];
     assert.equal(primary(first).textContent, verdict);
-    assert.equal(primary(first).className, "name secondary");
+    // Grey cross: rejected, but not rated as spam.
+    assert.equal(primary(first).className, "name secondary rejected");
     assert.match(details(first), new RegExp(`\\|${noId}$`));
     assert.match(details(rows(anonymous)[1]), new RegExp(`\\|${noId}$`));
     assert.equal(primary(rows(anonymous)[1]).className.includes("anonymous"), false);
+  }
+
+  // A display name such as "Anonymous" is not a contact for a withheld caller.
+  for (const call of [{ number: "", display: "Anonymous", assessment: "anonymous" },
+    { number: "anonymous", display: "Anonymous", assessment: "unknown" }]) {
+    const named = setup([{ ...call, epoch_s: 1 }], "en");
+    assert.notEqual(primary(rows(named)[0]).textContent, "Anonymous");
+    assert.equal(primary(rows(named)[0]).className.includes("contact"), false);
   }
 
   const callers = setup([

@@ -26,6 +26,7 @@ from homeassistant.helpers.storage import Store
 from .api import PhoneBlockClient, PhoneBlockError
 from .const import CONF_KIND, CONF_SLUG, DOMAIN, ERROR_CODES, KIND_APP
 from .coordinator import PhoneBlockCoordinator
+from .entity import default_entity_id
 from .supervisor import app_url
 from .websocket import async_notify_calls
 from .websocket import async_register as async_register_websocket
@@ -36,7 +37,7 @@ CARD_PATH = Path(__file__).parent / "frontend" / "phoneblock-calls-card.js"
 _LOGGER = logging.getLogger(__name__)
 _SENSOR_KEY_MIGRATIONS = {
     "total_calls": "calls_all_time",
-    "spam_blocked": "spam_blocked_all_time",
+    "spam_blocked": "blocked_all_time",
     "legitimate_calls": "legitimate_all_time",
     "call_errors": "errors_all_time",
     "total_calls_session": "calls_session",
@@ -44,7 +45,14 @@ _SENSOR_KEY_MIGRATIONS = {
     "call_errors_session": "errors_session",
     "community_blocklist_size": "community_blocklist",
     "personal_blocklist_size": "personal_blocklist",
+    "spam_blocked_all_time": "blocked_all_time",
+    "spam_blocked_session": "blocked_session",
 }
+# Keys whose default entity IDs follow the rename. A customized entity ID or
+# a taken target stays as it is.
+_SENSOR_ENTITY_ID_RENAMES = frozenset(
+    {"spam_blocked", "spam_blocked_all_time", "spam_blocked_session"}
+)
 
 
 CARD_URL_KEY = f"{DOMAIN}_card_url"
@@ -183,7 +191,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def _async_migrate_sensor_unique_ids(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> None:
-    """Rename legacy sensor keys without changing their entity IDs."""
+    """Rename legacy sensor keys, and the default entity IDs of renamed ones."""
     registry = er.async_get(hass)
 
     @callback
@@ -205,7 +213,16 @@ async def _async_migrate_sensor_unique_ids(
                 new_unique_id,
             )
             return None
-        return {"new_unique_id": new_unique_id}
+        changes: dict[str, Any] = {"new_unique_id": new_unique_id}
+        new_entity_id = default_entity_id(entry, Platform.SENSOR, new_key)
+        if (
+            old_key in _SENSOR_ENTITY_ID_RENAMES
+            and entity_entry.entity_id
+            == default_entity_id(entry, Platform.SENSOR, old_key)
+            and registry.async_get(new_entity_id) is None
+        ):
+            changes["new_entity_id"] = new_entity_id
+        return changes
 
     await er.async_migrate_entries(hass, entry.entry_id, migrate)
 

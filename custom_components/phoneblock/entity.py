@@ -29,6 +29,23 @@ def device_id_for_entry(
     return device.id if device is not None else None
 
 
+def default_entity_id(entry: ConfigEntry, platform: str, key: str) -> str:
+    """Return the entity ID the integration picks for a key."""
+    name = re.sub(
+        r"^phoneblock[\s_-]*",
+        "",
+        entry.title,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+    rest = slugify(name)
+    return (
+        f"{platform}.phoneblock_{rest}_{key}"
+        if rest
+        else f"{platform}.phoneblock_{key}"
+    )
+
+
 class PhoneBlockEntity(CoordinatorEntity[PhoneBlockCoordinator]):
     """Associate an entity with its PhoneBlock device."""
 
@@ -45,19 +62,7 @@ class PhoneBlockEntity(CoordinatorEntity[PhoneBlockCoordinator]):
         super().__init__(coordinator)
         self._attr_translation_key = key
         self._attr_unique_id = f"{entry.entry_id}_{key}"
-        name = re.sub(
-            r"^phoneblock[\s_-]*",
-            "",
-            entry.title,
-            count=1,
-            flags=re.IGNORECASE,
-        )
-        rest = slugify(name)
-        self.entity_id = (
-            f"{platform}.phoneblock_{rest}_{key}"
-            if rest
-            else f"{platform}.phoneblock_{key}"
-        )
+        self.entity_id = default_entity_id(entry, platform, key)
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title,

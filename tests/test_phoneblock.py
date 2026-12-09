@@ -1103,15 +1103,15 @@ async def test_sensor_entity_id_registry_wins_and_collision_suffixes(
         "sensor",
         "another_integration",
         "occupied",
-        suggested_object_id="phoneblock_spam_blocked_all_time",
+        suggested_object_id="phoneblock_blocked_all_time",
     )
     assert await hass.config_entries.async_setup(entry.entry_id)
     assert _entity_state(hass, entry, "sensor", "calls_all_time").entity_id == (
         custom.entity_id
     )
     assert (
-        _entity_state(hass, entry, "sensor", "spam_blocked_all_time").entity_id
-        == "sensor.phoneblock_spam_blocked_all_time_2"
+        _entity_state(hass, entry, "sensor", "blocked_all_time").entity_id
+        == "sensor.phoneblock_blocked_all_time_2"
     )
 
 
@@ -1123,11 +1123,74 @@ def test_sensor_keys_match_english_name_slugs():
             assert slugify(definition["name"]) == key
 
 
+async def test_blocked_sensor_rename_moves_default_entity_ids(hass, entry, api_mock):
+    """Rename the Spam blocked keys and their default entity IDs."""
+    registry = er.async_get(hass)
+    default_all_time = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{entry.entry_id}_spam_blocked_all_time",
+        suggested_object_id="phoneblock_spam_blocked_all_time",
+        config_entry=entry,
+    )
+    custom_session = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{entry.entry_id}_spam_blocked_session",
+        suggested_object_id="my_blocked_counter",
+        config_entry=entry,
+    )
+    assert default_all_time.entity_id == "sensor.phoneblock_spam_blocked_all_time"
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+
+    all_time = registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{entry.entry_id}_blocked_all_time"
+    )
+    assert all_time == "sensor.phoneblock_blocked_all_time"
+    assert registry.async_get("sensor.phoneblock_spam_blocked_all_time") is None
+    assert (
+        registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{entry.entry_id}_blocked_session"
+        )
+        == custom_session.entity_id
+    )
+
+
+async def test_blocked_sensor_rename_keeps_entity_id_when_target_taken(
+    hass, entry, api_mock
+):
+    """Keep the old entity ID when another entity already uses the new one."""
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "sensor",
+        "another_integration",
+        "occupied",
+        suggested_object_id="phoneblock_blocked_all_time",
+    )
+    old = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{entry.entry_id}_spam_blocked_all_time",
+        suggested_object_id="phoneblock_spam_blocked_all_time",
+        config_entry=entry,
+    )
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+
+    assert (
+        registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{entry.entry_id}_blocked_all_time"
+        )
+        == old.entity_id
+    )
+
+
 async def test_sensor_unique_id_migration_preserves_entity_ids(hass, entry, api_mock):
     """Migrate old sensor keys while preserving customized entity IDs."""
     migrations = {
         "total_calls": "calls_all_time",
-        "spam_blocked": "spam_blocked_all_time",
+        "spam_blocked": "blocked_all_time",
         "legitimate_calls": "legitimate_all_time",
         "call_errors": "errors_all_time",
         "total_calls_session": "calls_session",
@@ -1135,6 +1198,7 @@ async def test_sensor_unique_id_migration_preserves_entity_ids(hass, entry, api_
         "call_errors_session": "errors_session",
         "community_blocklist_size": "community_blocklist",
         "personal_blocklist_size": "personal_blocklist",
+        "spam_blocked_session": "blocked_session",
     }
     registry = er.async_get(hass)
     entity_ids = {}
@@ -1298,7 +1362,7 @@ async def test_call_counters_seed_refresh_and_reload(hass, entry, aioclient_mock
     assert coordinator.counters == expected
     for key, value in (
         ("calls_all_time", 10),
-        ("spam_blocked_all_time", 5),
+        ("blocked_all_time", 5),
         ("legitimate_all_time", 4),
         ("errors_all_time", 1),
     ):
@@ -1347,7 +1411,7 @@ async def test_session_counters_and_reset(hass, entry, aioclient_mock):
     registry = er.async_get(hass)
     for key, value in (
         ("calls_session", 12),
-        ("spam_blocked_session", 4),
+        ("blocked_session", 4),
         ("legitimate_session", 7),
         ("errors_session", 1),
     ):
@@ -1356,15 +1420,15 @@ async def test_session_counters_and_reset(hass, entry, aioclient_mock):
         assert "state_class" not in state.attributes
         assert registry.async_get(state.entity_id).entity_category == "diagnostic"
 
-    all_time = _entity_state(hass, entry, "sensor", "spam_blocked_all_time")
-    assert all_time.entity_id == "sensor.phoneblock_spam_blocked_all_time"
+    all_time = _entity_state(hass, entry, "sensor", "blocked_all_time")
+    assert all_time.entity_id == "sensor.phoneblock_blocked_all_time"
     assert all_time.state == "1"
     entry.runtime_data.client.status = AsyncMock(
         return_value={**status, "counters": dict.fromkeys(status["counters"], 0)}
     )
     await entry.runtime_data.async_refresh()
-    assert _entity_state(hass, entry, "sensor", "spam_blocked_session").state == "0"
-    assert _entity_state(hass, entry, "sensor", "spam_blocked_all_time").state == "1"
+    assert _entity_state(hass, entry, "sensor", "blocked_session").state == "0"
+    assert _entity_state(hass, entry, "sensor", "blocked_all_time").state == "1"
     assert entry.runtime_data.counters["all"] == 1
 
 
@@ -1383,7 +1447,7 @@ async def test_invalid_session_counters(hass, entry, api_mock, invalid):
     await entry.runtime_data.async_refresh()
     for key in (
         "calls_session",
-        "spam_blocked_session",
+        "blocked_session",
         "legitimate_session",
         "errors_session",
     ):
@@ -1400,7 +1464,7 @@ async def test_missing_session_counters(hass, entry, api_mock, counters):
     await entry.runtime_data.async_refresh()
     for key in (
         "calls_session",
-        "spam_blocked_session",
+        "blocked_session",
         "legitimate_session",
         "errors_session",
     ):

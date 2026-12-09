@@ -94,10 +94,14 @@ variables:
   seq: "{{ call.get('seq') }}"
   # Numbers stay inside a dict: a plain template result like "+4930765432"
   # would become the integer 4930765432 and lose its plus sign.
+  # An empty number or a privacy word means the caller withheld the number,
+  # the same rule as the card.
   info: >-
     {% set number = (call.get('number') or '') | string %}
-    {% set shown = (call.get('display_number') or number or 'unknown number')
-       | string %}
+    {% set withheld = number == '' or (number | lower) in ['anonymous',
+       'withheld', 'restricted', 'private', 'unavailable', 'unknown'] %}
+    {% set shown = 'No caller ID' if withheld
+       else (call.get('display_number') or number) | string %}
     {{ {'number': number, 'shown': shown,
         'caller': (call.get('display') or shown) | string} }}
   assessment: "{{ call.get('assessment') or 'unknown' }}"
@@ -115,7 +119,8 @@ variables:
         'error': 'Not checked (error)', 'legitimate': 'Legitimate',
         'spam': 'Blocked as spam', 'spam_list': 'Blocked (community blocklist)',
         'blacklist': 'Blocked (personal blacklist)',
-        'name_pattern': 'Blocked (name pattern)'}.get(assessment,
+        'name_pattern': 'Blocked (name pattern)',
+        'anonymous': 'Rejected (no caller ID)'}.get(assessment,
                                                       assessment | capitalize) }}
   rateable: "{{ info.number is match('^[+]?[0-9]{3,31}$') }}"
   button: >-
@@ -128,7 +133,9 @@ variables:
   spam_id: "PHONEBLOCK_SPAM_{{ device_id }}_{{ seq }}"
   whitelist_id: "PHONEBLOCK_WHITELIST_{{ device_id }}_{{ seq }}"
   tag: "phoneblock_call_{{ device_id }}_{{ seq }}"
-  title: "{{ 'PhoneBlock: Call blocked' if blocked else 'PhoneBlock: Call' }}"
+  title: >-
+    {{ 'PhoneBlock: Call rejected' if assessment == 'anonymous'
+       else 'PhoneBlock: Call blocked' if blocked else 'PhoneBlock: Call' }}
   message: "{{ info.caller }}: {{ verdict }}"
 
 conditions:

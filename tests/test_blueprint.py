@@ -150,8 +150,27 @@ async def test_filters_and_no_button_for_anonymous(hass, setup):
     assert notify == []
     await _new_call(hass, 4, number="anonymous")
     assert len(notify) == 1
+    assert notify[0].data["message"] == "No caller ID: Unknown caller"
     assert "actions" not in notify[0].data["data"]
     assert "clickAction" not in notify[0].data["data"]
+
+
+async def test_rejected_call_without_caller_id_skipped_by_default(hass, setup):
+    """A rejected call without caller ID counts as blocked."""
+    start, notify, _, _, _ = setup
+    await start()
+    await _new_call(hass, 2, assessment="anonymous", number="", blocked=True)
+    assert notify == []
+
+
+async def test_rejected_call_without_caller_id_texts(hass, setup):
+    """With every call selected, a rejected call has its own texts."""
+    start, notify, _, _, _ = setup
+    await start(calls="all")
+    await _new_call(hass, 2, assessment="anonymous", number="", blocked=True)
+    assert notify[0].data["title"] == "PhoneBlock: Call rejected"
+    assert notify[0].data["message"] == "No caller ID: Rejected (no caller ID)"
+    assert "actions" not in notify[0].data["data"]
 
 
 async def test_same_call_and_restart_do_not_notify(hass, setup):
