@@ -468,6 +468,11 @@ async def test_app_flow(hass, aioclient_mock):
         ("123", "+49 123"),
         ("1", "1"),
         ("anonymous", "anonymous"),
+        ("Withheld", "Withheld"),
+        ("RESTRICTED", "RESTRICTED"),
+        ("private", "private"),
+        ("unavailable", "unavailable"),
+        ("Unknown", "Unknown"),
         ("12abc34", "12abc34"),
         ("", ""),
         (None, ""),
@@ -1276,6 +1281,7 @@ async def test_call_counters_seed_refresh_and_reload(hass, entry, aioclient_mock
         "suspect",
         "unknown",
         "other",
+        "anonymous",
     ]
     rows = [
         {"seq": seq, "assessment": assessment, "number": str(seq)}
@@ -1283,16 +1289,16 @@ async def test_call_counters_seed_refresh_and_reload(hass, entry, aioclient_mock
     ][::-1]
     aioclient_mock.get(f"{BASE}/api/status", json=STATUS)
     aioclient_mock.get(
-        f"{BASE}/api/calls?limit=1", json={"total": 10, "calls": rows[:1]}
+        f"{BASE}/api/calls?limit=1", json={"total": 11, "calls": rows[:1]}
     )
-    aioclient_mock.get(f"{BASE}/api/calls?limit=200", json={"total": 10, "calls": rows})
+    aioclient_mock.get(f"{BASE}/api/calls?limit=200", json={"total": 11, "calls": rows})
     assert await hass.config_entries.async_setup(entry.entry_id)
     coordinator = entry.runtime_data
-    expected = {"last_seq": 10, "all": 9, "blocked": 4, "let_through": 4, "errors": 1}
+    expected = {"last_seq": 11, "all": 10, "blocked": 5, "let_through": 4, "errors": 1}
     assert coordinator.counters == expected
     for key, value in (
-        ("calls_all_time", 9),
-        ("spam_blocked_all_time", 4),
+        ("calls_all_time", 10),
+        ("spam_blocked_all_time", 5),
         ("legitimate_all_time", 4),
         ("errors_all_time", 1),
     ):
@@ -1301,24 +1307,26 @@ async def test_call_counters_seed_refresh_and_reload(hass, entry, aioclient_mock
         assert state.attributes["state_class"] == "total_increasing"
         assert "unit_of_measurement" not in state.attributes
 
-    changed = [{"seq": 11, "assessment": "spam"}, *rows]
+    changed = [{"seq": 12, "assessment": "spam"}, *rows]
     changed[-1]["assessment"] = "legitimate"
-    coordinator.client.calls = AsyncMock(return_value={"total": 11, "calls": changed})
+    summary = coordinator._summarize_calls(rows)
+    assert summary["assessments"]["anonymous"] == 1
+    coordinator.client.calls = AsyncMock(return_value={"total": 12, "calls": changed})
     await coordinator.async_refresh()
     await coordinator.async_refresh()
-    assert coordinator.counters == {**expected, "last_seq": 11, "all": 10, "blocked": 5}
+    assert coordinator.counters == {**expected, "last_seq": 12, "all": 11, "blocked": 6}
     await hass.config_entries.async_unload(entry.entry_id)
     with patch.object(
         PhoneBlockClient,
         "calls",
-        new=AsyncMock(return_value={"total": 11, "calls": changed}),
+        new=AsyncMock(return_value={"total": 12, "calls": changed}),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
     assert entry.runtime_data.counters == {
         **expected,
-        "last_seq": 11,
-        "all": 10,
-        "blocked": 5,
+        "last_seq": 12,
+        "all": 11,
+        "blocked": 6,
     }
     store = entry.runtime_data.store
     await hass.config_entries.async_remove(entry.entry_id)

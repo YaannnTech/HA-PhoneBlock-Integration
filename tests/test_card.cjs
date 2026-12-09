@@ -183,6 +183,18 @@ async function main() {
     assert.match(card.shadowRoot.children[0].children[0].textContent, /var\(--success-color\)/);
   }
 
+  for (const [language, verdict, noId] of [["de", "Abgewiesen", "unterdr\u00fcckt"],
+    ["en", "Rejected", "no caller ID"]]) {
+    const anonymous = setup([{ number: "", assessment: "anonymous", epoch_s: 1 },
+      { number: "Anonymous", assessment: "unknown", epoch_s: 1 }], language);
+    const first = rows(anonymous)[0];
+    assert.equal(primary(first).textContent, verdict);
+    assert.equal(primary(first).className, "name secondary");
+    assert.match(details(first), new RegExp(`\\|${noId}$`));
+    assert.match(details(rows(anonymous)[1]), new RegExp(`\\|${noId}$`));
+    assert.equal(primary(rows(anonymous)[1]).className.includes("anonymous"), false);
+  }
+
   const callers = setup([
     { number: "030123450066", display_number: "+49 30 123450066",
       label: "(DE) 030123450066", location: "Berlin",
@@ -435,6 +447,16 @@ async function main() {
   assert.deepEqual(actionButtons(card).map((button) => button.textContent),
     ["\u26a0 Spam", "\u2713 Whitelist", "\u26a0 Spam", "\u26a0 Spam",
       "\u2713 Whitelist", "\u2713 Whitelist", "\u2713 Whitelist"]);
+  // Suppressed numbers never get a button or a link, whatever the verdict.
+  const hidden = setup(["", "anonymous", "Withheld", "PRIVATE", "unknown"].flatMap(
+    (number) => [
+      { number, assessment: "anonymous" }, { number, assessment: "unknown" },
+      { number, assessment: "spam" },
+    ]), "en");
+  assert.equal(actionButtons(hidden).length, 0);
+  assert.equal(find(hidden, (item) => item.tag === "a").length, 0);
+  for (const row of rows(hidden)) assert.match(details(row), /\|no caller ID$/);
+
   let request = actionButtons(card)[0].emit("click");
   assert.equal(card._dialog.tag, "dialog");
   assert.equal(card._dialog.modal, true);

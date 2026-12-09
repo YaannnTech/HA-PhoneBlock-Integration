@@ -392,6 +392,16 @@ spam verdicts (cross) and unknown callers (question mark); other rows have
 none. Numbers use international formatting when possible, using PhoneBlock's
 dial prefix or the Home Assistant country as a fallback.
 
+A call without caller ID shows `Rejected` (`Abgewiesen` in German) in a
+neutral color, without a symbol, and the grey text `no caller ID` instead of
+a number. The card shows the grey text for an empty number and for the words
+`anonymous`, `withheld`, `restricted`, `private`, `unavailable` and `unknown`,
+whatever the verdict. Such rows never link and never show a button. The
+`Rejected` verdict (assessment `anonymous`) needs dongle firmware with the
+suppressed-number announcement (PhoneBlock pull request
+haumacher/phoneblock#854). Older firmware stores the word as the number, so
+the card shows the grey text with the usual verdict.
+
 Eligible dialable numbers link to their public PhoneBlock page. Internal codes
 and known contacts are not linked, so contacts are not sent to phoneblock.net
 by a click; name-pattern matches are linked even when a name is shown.
