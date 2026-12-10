@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- From this release on, the release workflow attaches `phoneblock.zip`,
+  and HACS installs from it. Older releases still install from the source.
+
 ## 0.3.0 (2026-12-09)
 
 ### Breaking changes

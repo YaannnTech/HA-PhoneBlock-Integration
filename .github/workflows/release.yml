@@ -1,0 +1,37 @@
+name: Release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to attach phoneblock.zip to
+        required: true
+        type: string
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
+      - name: Check the manifest version
+        run: |
+          version=$(python3 -c "import json;print(json.load(open('custom_components/phoneblock/manifest.json'))['version'])")
+          if [ "$version" != "$TAG" ]; then
+            echo "::error::manifest.json version '$version' does not match the tag '$TAG'."
+            exit 1
+          fi
+      - name: Build phoneblock.zip
+        run: |
+          cd custom_components/phoneblock
+          zip -r ../../phoneblock.zip . -x '*/__pycache__/*' '__pycache__/*' '*.pyc'
+      - name: Upload to the release
+        run: gh release upload "$TAG" phoneblock.zip --clobber
