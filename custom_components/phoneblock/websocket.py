@@ -5,7 +5,12 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.config_entries import (
+    SIGNAL_CONFIG_ENTRY_CHANGED,
+    ConfigEntry,
+    ConfigEntryChange,
+    ConfigEntryState,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import (
@@ -98,11 +103,14 @@ def ws_subscribe_calls(
         return
 
     sent: list[dict[str, Any]] = []
+    invalidated = False
 
     @callback
     def forward() -> None:
         # The coordinator polls every minute; send only when the card data
         # changed, so most polls send nothing.
+        if invalidated:
+            return
         payload = _payload(hass, entry)
         if sent and sent[0] == payload:
             return
@@ -111,8 +119,42 @@ def ws_subscribe_calls(
 
     # The signal is bound to the entry id, so the subscription survives
     # reloads of the entry (a new coordinator sends on the same signal).
-    connection.subscriptions[msg["id"]] = async_dispatcher_connect(
+    unsubscribe_calls = async_dispatcher_connect(
         hass, calls_signal(entry.entry_id), forward
     )
+    unsubscribe_entries = None
+    if device_id is None:
+
+        @callback
+        def entry_changed(change: ConfigEntryChange, changed: ConfigEntry) -> None:
+            """Invalidate an implicit selection when it no longer resolves."""
+            nonlocal invalidated
+            if invalidated or changed.domain != DOMAIN:
+                return
+            # State transitions of this entry are normal during its reload.
+            if (
+                changed.entry_id == entry.entry_id
+                and change != ConfigEntryChange.REMOVED
+            ):
+                return
+            if _resolve_entry(hass, None) is entry:
+                return
+            invalidated = True
+            connection.send_message(
+                websocket_api.event_message(msg["id"], {"error": "device_required"})
+            )
+
+        unsubscribe_entries = async_dispatcher_connect(
+            hass, SIGNAL_CONFIG_ENTRY_CHANGED, entry_changed
+        )
+
+    @callback
+    def unsubscribe() -> None:
+        """Remove all listeners for this subscription."""
+        unsubscribe_calls()
+        if unsubscribe_entries is not None:
+            unsubscribe_entries()
+
+    connection.subscriptions[msg["id"]] = unsubscribe
     connection.send_result(msg["id"])
     forward()

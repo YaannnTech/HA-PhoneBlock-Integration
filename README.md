@@ -384,7 +384,8 @@ The card needs no entity. It gets the recent calls directly from the
 integration over Home Assistant's own connection to the browser, and updates
 when the call list changes. With more than one PhoneBlock, choose a device in
 the card to select it explicitly. Otherwise, the card uses the only loaded
-PhoneBlock or asks for a device if it cannot choose one.
+PhoneBlock or asks for a device if it cannot choose one. When a PhoneBlock is
+added or removed later, it chooses again the same way.
 
 Each row shows the caller name when available or PhoneBlock's verdict, with
 the time and number below. A status symbol in front marks contacts (check),

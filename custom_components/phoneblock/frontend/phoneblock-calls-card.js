@@ -42,6 +42,15 @@ class PhoneBlockCallsCard extends HTMLElement {
     this._subscription = token;
     const request = connection.subscribeMessage((data) => {
       if (this._subscription !== token) return;
+      if (data.error === "device_required") {
+        // The PhoneBlock picked without a device no longer resolves (one was
+        // added or removed). Subscribe once more: It picks the only remaining
+        // PhoneBlock or fails with device_required, which does not retry.
+        this.unsubscribe();
+        this.subscribe();
+        if (this._hass) this.render();
+        return;
+      }
       this._data = data;
       this._error = null;
       if (this._hass) this.render();
