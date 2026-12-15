@@ -701,8 +701,18 @@ async function main() {
   assert.equal(message(sub), "Unavailable");
   push(sub, { available: true, device_id: "device" });
   assert.equal(rows(sub).length, 1);
-  sub.setConfig({ max_rows: 30, device: "device-1" });
+  // An invalidated implicit selection subscribes once more.
+  link.error = { code: "device_required" };
+  link.callback({ error: "device_required" });
   assert.equal(link.subscriptions, 2);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(message(sub), "Choose a PhoneBlock device in the card settings");
+  assert.equal(rows(sub).length, 0);
+  assert.equal(link.subscriptions, 2);
+  delete link.error;
+  sub.setConfig({ max_rows: 30, device: "device-1" });
+  assert.equal(link.subscriptions, 3);
   assert.deepEqual(link.message,
     { type: "phoneblock/calls/subscribe", device_id: "device-1" });
   await Promise.resolve();
@@ -710,7 +720,7 @@ async function main() {
   await Promise.resolve();
   assert.equal(link.unsubscribed, true);
   sub.connectedCallback();
-  assert.equal(link.subscriptions, 3);
+  assert.equal(link.subscriptions, 4);
   const stale = link.callback;
   sub.setConfig({ max_rows: 30 });
   stale({ available: true, calls: [], token_set: true });

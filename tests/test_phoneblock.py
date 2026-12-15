@@ -2477,6 +2477,113 @@ async def test_card_subscription_prefers_loaded_entry(
     )
 
 
+@pytest.mark.parametrize("with_device", [False, True])
+async def test_card_subscription_when_second_entry_loads(
+    hass, entry, api_mock, hass_ws_client, with_device
+):
+    """Only implicit subscriptions are invalidated when another entry loads."""
+    second = MockConfigEntry(
+        domain=DOMAIN,
+        data={"kind": "device", "host": "second.test"},
+        unique_id="second.test",
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    second.add_to_hass(hass)
+    api_mock.get("http://second.test/api/status", json=STATUS)
+    api_mock.get("http://second.test/api/calls?limit=1", json={"total": 0, "calls": []})
+    api_mock.get(
+        "http://second.test/api/calls?limit=200", json={"total": 0, "calls": []}
+    )
+    device = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0]
+    fields = {"device_id": device.id} if with_device else {}
+    client, _ = await _subscribe(hass, hass_ws_client, **fields)
+
+    assert await hass.config_entries.async_setup(second.entry_id)
+    if with_device:
+        await _assert_no_message(client)
+    else:
+        assert await _next(client) == {"error": "device_required"}
+        await hass.config_entries.async_unload(second.entry_id)
+        await _assert_no_message(client)
+
+
+async def test_card_subscription_removed_entry(hass, entry, api_mock, hass_ws_client):
+    """Invalidate the implicit selection even if the entry is removed."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    client, _ = await _subscribe(hass, hass_ws_client)
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert (await _next(client))["available"] is False
+    assert await _next(client) == {"error": "device_required"}
+    await _assert_no_message(client)
+
+
+async def test_card_subscription_added_entry_while_retrying(
+    hass, entry, api_mock, hass_ws_client
+):
+    """Recheck the selection when a second entry is added."""
+    with patch(
+        "custom_components.phoneblock.api.PhoneBlockClient.status",
+        side_effect=PhoneBlockError("cannot_connect"),
+    ):
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+    client, _ = await _subscribe(hass, hass_ws_client)
+    second = MockConfigEntry(
+        domain=DOMAIN,
+        data={"kind": "device", "host": "second.test"},
+        unique_id="second.test",
+    )
+    with patch.object(hass.config_entries, "async_setup", return_value=False):
+        await hass.config_entries.async_add(second)
+    assert await _next(client) == {"error": "device_required"}
+    await _assert_no_message(client)
+
+
+async def test_card_subscription_reload_with_retrying_entry(
+    hass, entry, api_mock, hass_ws_client
+):
+    """Do not invalidate a reload even if another entry is retrying."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    second = MockConfigEntry(
+        domain=DOMAIN,
+        data={"kind": "device", "host": "second.test"},
+        unique_id="second.test",
+    )
+    second.add_to_hass(hass)
+    with patch(
+        "custom_components.phoneblock.api.PhoneBlockClient.status",
+        side_effect=PhoneBlockError("cannot_connect"),
+    ):
+        assert not await hass.config_entries.async_setup(second.entry_id)
+    client, _ = await _subscribe(hass, hass_ws_client)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert (await _next(client))["available"] is False
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert (await _next(client))["available"] is True
+    await _assert_no_message(client)
+
+
+async def test_card_subscription_unsubscribe_removes_entry_listener(
+    hass, entry, api_mock, hass_ws_client
+):
+    """Remove both dispatcher listeners on websocket unsubscribe."""
+    from homeassistant.helpers.dispatcher import DATA_DISPATCHER
+
+    from custom_components.phoneblock.websocket import calls_signal
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    listeners = hass.data[DATA_DISPATCHER][config_entries.SIGNAL_CONFIG_ENTRY_CHANGED]
+    before = len(listeners)
+    calls_listeners = hass.data[DATA_DISPATCHER][calls_signal(entry.entry_id)]
+    calls_before = len(calls_listeners)
+    client, _ = await _subscribe(hass, hass_ws_client)
+    assert len(listeners) == before + 1
+    assert len(calls_listeners) == calls_before + 1
+    await client.send_json_auto_id({"type": "unsubscribe_events", "subscription": 1})
+    assert (await client.receive_json())["success"]
+    assert len(listeners) == before
+    assert len(calls_listeners) == calls_before
+
+
 async def test_card_subscription_needs_device_for_two(
     hass, entry, api_mock, hass_ws_client
 ):
@@ -2537,3 +2644,4 @@ async def test_card_subscription_updates_and_reload(
     assert await hass.config_entries.async_setup(entry.entry_id)
     event = await _next(client)
     assert event["available"] is True
+    await _assert_no_message(client)

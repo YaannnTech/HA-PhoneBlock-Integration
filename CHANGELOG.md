@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A calls card without `device` now chooses again when a PhoneBlock is added
+  or removed: It asks for a device when a second PhoneBlock finishes loading,
+  instead of staying on the first one (#11).
 - From this release on, the release workflow attaches `phoneblock.zip`,
   and HACS installs from it. Older releases still install from the source.
 
