@@ -1,12 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 (2026-12-15)
 
 - The Marketplace (HACS) lists the integration as "PhoneBlock Integration",
   so its update no longer looks like the one of the PhoneBlock app.
-
-## 0.3.1 (2026-12-15)
-
 - A calls card without `device` now chooses again when a PhoneBlock is added
   or removed: It asks for a device when a second PhoneBlock finishes loading,
   instead of staying on the first one (#11).
