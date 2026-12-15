@@ -215,7 +215,7 @@ only copies the files into Home Assistant; nothing is connected yet.
 
 Without the button: In the Marketplace, add
 `YaannnTech/HA-PhoneBlock-Integration` as a custom repository with the
-`Integration` category, then download PhoneBlock.
+`Integration` category, then download PhoneBlock Integration.
 
 Without the Marketplace: Copy `custom_components/phoneblock` into
 `config/custom_components/phoneblock`.
