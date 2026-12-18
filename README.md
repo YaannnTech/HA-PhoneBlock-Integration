@@ -16,7 +16,7 @@ Shown here: A dashboard view with the card next to the counters and status
 entities (the phone numbers in the picture are made up).
 
 <details>
-<summary>YAML of this view</summary>
+<summary>YAML of this view in English</summary>
 
 To use it, edit a dashboard, add a view, choose `Edit in YAML` in the three
 dots menu of the view settings, and replace the content. The entity IDs are the
@@ -40,7 +40,7 @@ sections:
   - type: grid
     cards:
       - type: heading
-        heading: All time
+        heading: Statistics (all time)
         icon: mdi:counter
       - type: tile
         entity: sensor.phoneblock_calls_all_time
@@ -102,6 +102,96 @@ sections:
       - type: tile
         entity: sensor.phoneblock_last_blocklist_check
         name: Last check
+```
+
+</details>
+
+<details>
+<summary>YAML of this view in German</summary>
+
+The same view with German headings and names. The entity IDs are the same in
+every language.
+
+```yaml
+type: sections
+title: PhoneBlock
+path: phoneblock
+max_columns: 4
+sections:
+  - type: grid
+    cards:
+      - type: heading
+        heading: Letzte Anrufe
+        icon: mdi:phone-log
+      - type: custom:phoneblock-calls-card
+        hide_title: true
+        max_rows: 50
+        visible_rows: 10
+  - type: grid
+    cards:
+      - type: heading
+        heading: Statistik (gesamt)
+        icon: mdi:counter
+      - type: tile
+        entity: sensor.phoneblock_calls_all_time
+        name: Anrufe
+      - type: tile
+        entity: sensor.phoneblock_blocked_all_time
+        name: Blockiert
+        color: red
+      - type: tile
+        entity: sensor.phoneblock_legitimate_all_time
+        name: Legitim
+        color: green
+      - type: tile
+        entity: sensor.phoneblock_errors_all_time
+        name: Fehler
+        color: orange
+      - type: heading
+        heading: Seit Neustart
+        icon: mdi:restart
+      - type: tile
+        entity: sensor.phoneblock_calls_session
+        name: Anrufe
+      - type: tile
+        entity: sensor.phoneblock_blocked_session
+        name: Blockiert
+        color: red
+      - type: tile
+        entity: sensor.phoneblock_legitimate_session
+        name: Legitim
+        color: green
+      - type: tile
+        entity: sensor.phoneblock_errors_session
+        name: Fehler
+        color: orange
+      - type: heading
+        heading: Status
+        icon: mdi:information-outline
+      - type: tile
+        entity: binary_sensor.phoneblock_sip_registration
+        name: SIP-Anmeldung
+      - type: tile
+        entity: binary_sensor.phoneblock_account
+        name: Konto
+      - type: tile
+        entity: sensor.phoneblock_last_call
+        name: Letzter Anruf
+      - type: tile
+        entity: sensor.phoneblock_blocklist_update
+        name: Listen-Update
+      - type: heading
+        heading: Blocklisten
+        icon: mdi:playlist-remove
+      - type: tile
+        entity: sensor.phoneblock_community_blocklist
+        name: Community
+      - type: tile
+        entity: sensor.phoneblock_personal_blocklist
+        name: Persönlich
+      - type: tile
+        entity: sensor.phoneblock_last_blocklist_check
+        name: Letzte Prüfung
 ```
 
 </details>
