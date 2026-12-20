@@ -18,7 +18,9 @@ from homeassistant.helpers.dispatcher import (
     async_dispatcher_send,
 )
 
+from .api import PhoneBlockError
 from .const import DOMAIN
+from .contact import add_contact
 from .entity import device_id_for_entry
 
 
@@ -37,6 +39,8 @@ def async_notify_calls(hass: HomeAssistant, entry: ConfigEntry) -> None:
 def async_register(hass: HomeAssistant) -> None:
     """Register the websocket commands once."""
     websocket_api.async_register_command(hass, ws_subscribe_calls)
+    websocket_api.async_register_command(hass, ws_phonebooks)
+    websocket_api.async_register_command(hass, ws_add_contact)
 
 
 def _payload(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
@@ -58,6 +62,7 @@ def _payload(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         "calls": data["calls"],
         "fetched_at": data["fetched_at"],
         "token_set": data["phoneblock"]["token_set"] is True,
+        "phonebook_available": data.get("phonebook_available") is True,
     }
 
 
@@ -74,6 +79,71 @@ def _resolve_entry(hass: HomeAssistant, device_id: str | None) -> ConfigEntry | 
     return next(
         (entry for entry in entries if entry.entry_id in device.config_entries), None
     )
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/phonebooks", vol.Optional("device_id"): str}
+)
+@websocket_api.async_response
+async def ws_phonebooks(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Fetch phonebooks for the card without polling them."""
+    entry = _resolve_entry(hass, msg.get("device_id"))
+    if entry is None or entry.state is not ConfigEntryState.LOADED:
+        connection.send_error(
+            msg["id"], "entry_not_found", "PhoneBlock device not found"
+        )
+        return
+    try:
+        result = await entry.runtime_data.client.phonebooks()
+    except PhoneBlockError as err:
+        connection.send_error(msg["id"], err.code, err.code)
+        return
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/contact/add",
+        vol.Optional("device_id"): str,
+        vol.Required("number"): str,
+        vol.Required("name"): str,
+        vol.Optional("number_type", default="home"): str,
+        vol.Optional("vip", default=False): bool,
+        vol.Inclusive("phonebook_id", "phonebook"): str,
+        vol.Inclusive("phonebook_name", "phonebook"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_add_contact(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Add a contact and return the dongle error code if it fails."""
+    entry = _resolve_entry(hass, msg.get("device_id"))
+    if entry is None or entry.state is not ConfigEntryState.LOADED:
+        connection.send_error(
+            msg["id"], "entry_not_found", "PhoneBlock device not found"
+        )
+        return
+    try:
+        await add_contact(
+            entry,
+            msg["number"],
+            msg["name"],
+            msg["number_type"],
+            msg["vip"],
+            msg.get("phonebook_id"),
+            msg.get("phonebook_name"),
+        )
+    except PhoneBlockError as err:
+        connection.send_error(msg["id"], err.code, err.code)
+        return
+    connection.send_result(msg["id"], {})
 
 
 @websocket_api.websocket_command(

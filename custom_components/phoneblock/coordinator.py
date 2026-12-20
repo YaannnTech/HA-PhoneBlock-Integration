@@ -103,6 +103,8 @@ def _parse_status(status: dict[str, Any]) -> dict[str, Any]:
         except (OverflowError, OSError, ValueError):
             pass
     return {
+        "phonebook_available": _boolean(_section(status, "phonebook"), "available")
+        is True,
         "dial_prefix": (
             prefix
             if isinstance(prefix, str)

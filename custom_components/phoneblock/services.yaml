@@ -29,3 +29,34 @@ add_to_whitelist:
       description: >-
         The phone number to add
         to the whitelist.
+add_contact:
+  fields:
+    device_id:
+      selector:
+        device:
+          integration: phoneblock
+    number:
+      required: true
+      selector:
+        text:
+    name:
+      required: true
+      selector:
+        text:
+    type:
+      default: home
+      selector:
+        select:
+          options:
+            - home
+            - mobile
+            - work
+            - fax_home
+            - fax_work
+    vip:
+      default: false
+      selector:
+        boolean:
+    phonebook_id:
+      selector:
+        text:

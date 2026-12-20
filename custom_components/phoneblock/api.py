@@ -67,6 +67,30 @@ class PhoneBlockClient:
         """Fetch the newest calls and the total count."""
         return await self.request("GET", f"/api/calls?limit={limit}")
 
+    async def phonebooks(self) -> dict[str, Any]:
+        """Fetch the available Fritz!Box phonebooks on demand."""
+        return await self.request("GET", "/api/phonebooks")
+
+    async def add_contact(
+        self,
+        number: str,
+        name: str,
+        type: str,
+        vip: bool,
+        phonebook_id: str | None = None,
+        phonebook_name: str | None = None,
+    ) -> None:
+        """Add a contact to the selected Fritz!Box phonebook."""
+        data = {
+            "number": number,
+            "name": name,
+            "type": type,
+            "vip": "1" if vip else "0",
+        }
+        if phonebook_id is not None and phonebook_name is not None:
+            data.update(phonebook_id=phonebook_id, phonebook_name=phonebook_name)
+        await self.request("POST", "/api/phonebook/add", data)
+
     async def rate(self, number: str, *, spam: bool) -> None:
         """Submit a spam rating or a personal whitelist entry."""
         data = {"number": number}

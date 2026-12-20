@@ -2401,7 +2401,180 @@ async def test_card_subscription_payload(hass, entry, api_mock, hass_ws_client):
         "calls": [],
         "fetched_at": entry.runtime_data.data["fetched_at"],
         "token_set": True,
+        "phonebook_available": False,
     }
+
+
+@pytest.mark.parametrize("available", [True, False, None])
+async def test_phonebook_available(
+    hass, entry, aioclient_mock, hass_ws_client, available
+):
+    """Expose phonebook availability, defaulting to false."""
+    status = deepcopy(STATUS)
+    if available is None:
+        status.pop("phonebook")
+    else:
+        status["phonebook"]["available"] = available
+    aioclient_mock.get(f"{BASE}/api/status", json=status)
+    for limit in (1, 200):
+        aioclient_mock.get(
+            f"{BASE}/api/calls?limit={limit}", json={"total": 0, "calls": []}
+        )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    _, data = await _subscribe(hass, hass_ws_client)
+    assert data["phonebook_available"] is (available is True)
+
+
+async def test_contact_client(hass, aioclient_mock):
+    """Send phonebook requests with paired book fields and preserve errors."""
+    client = PhoneBlockClient(async_get_clientsession(hass), BASE, is_app=False)
+    aioclient_mock.get(f"{BASE}/api/phonebooks", json={"ok": True, "phonebooks": []})
+    aioclient_mock.post(f"{BASE}/api/phonebook/add", json={"ok": True})
+    assert (await client.phonebooks())["phonebooks"] == []
+    await client.add_contact("+49123", "Alice", "mobile", True, "0", "Home")
+    assert aioclient_mock.mock_calls[-1][2] == {
+        "number": "+49123",
+        "name": "Alice",
+        "type": "mobile",
+        "vip": "1",
+        "phonebook_id": "0",
+        "phonebook_name": "Home",
+    }
+    error_base = "http://phoneblock-error.test"
+    aioclient_mock.post(
+        f"{error_base}/api/phonebook/add",
+        status=502,
+        json={"ok": False, "code": "tr064"},
+    )
+    error_client = PhoneBlockClient(
+        async_get_clientsession(hass), error_base, is_app=False
+    )
+    with pytest.raises(PhoneBlockError, match="tr064"):
+        await error_client.add_contact("123", "A", "home", False)
+    assert aioclient_mock.mock_calls[-1][2] == {
+        "number": "123",
+        "name": "A",
+        "type": "home",
+        "vip": "0",
+    }
+
+
+@pytest.mark.parametrize("book_id", [None, "0"])
+async def test_add_contact_service(hass, entry, api_mock, book_id):
+    """Look up explicitly selected books and refresh after adding a contact."""
+    api_mock.get(
+        f"{BASE}/api/phonebooks",
+        json={"ok": True, "phonebooks": [{"id": 0, "name": "Home", "writable": True}]},
+    )
+    api_mock.post(f"{BASE}/api/phonebook/add", json={"ok": True})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    coordinator = entry.runtime_data
+    coordinator.client.calls = AsyncMock(return_value={"total": 0, "calls": []})
+    await hass.services.async_call(
+        DOMAIN,
+        "add_contact",
+        {
+            "number": "123",
+            "name": "Alice",
+            **({"phonebook_id": book_id} if book_id else {}),
+        },
+        blocking=True,
+    )
+    assert coordinator.client.calls.await_args_list == [call(1), call(200)]
+    assert coordinator._status_generation == 1
+    request = next(
+        c for c in api_mock.mock_calls if str(c[1]) == f"{BASE}/api/phonebook/add"
+    )
+    assert request[2] == {
+        "number": "123",
+        "name": "Alice",
+        "type": "home",
+        "vip": "0",
+        **({"phonebook_id": "0", "phonebook_name": "Home"} if book_id else {}),
+    }
+    assert sum(str(c[1]) == f"{BASE}/api/phonebooks" for c in api_mock.mock_calls) == (
+        book_id is not None
+    )
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "invalid",
+        "invalid_name",
+        "invalid_number",
+        "invalid_type",
+        "no_fritzbox",
+        "no_phonebook",
+        "not_writable",
+        "phonebook_moved",
+        "tr064",
+        "oom",
+    ],
+)
+async def test_add_contact_service_errors(hass, entry, api_mock, code):
+    """Translate contact errors into the appropriate exception class."""
+    api_mock.post(
+        f"{BASE}/api/phonebook/add", status=409, json={"ok": False, "code": code}
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    error_class = (
+        HomeAssistantError if code in {"tr064", "oom"} else ServiceValidationError
+    )
+    with pytest.raises(error_class) as caught:
+        await hass.services.async_call(
+            DOMAIN, "add_contact", {"number": "123", "name": "A"}, blocking=True
+        )
+    assert caught.value.translation_key == code
+
+
+@pytest.mark.parametrize(
+    "book,code",
+    [
+        (None, "invalid"),
+        ({"id": 0, "name": "Online", "writable": False}, "not_writable"),
+    ],
+)
+async def test_contact_book_lookup_errors(hass, entry, api_mock, book, code):
+    """Reject missing and read-only explicit phonebook selections."""
+    api_mock.get(
+        f"{BASE}/api/phonebooks",
+        json={"ok": True, "phonebooks": [book] if book else []},
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    with pytest.raises(ServiceValidationError) as caught:
+        await hass.services.async_call(
+            DOMAIN,
+            "add_contact",
+            {"number": "123", "name": "A", "phonebook_id": "0"},
+            blocking=True,
+        )
+    assert caught.value.translation_key == code
+
+
+@pytest.mark.parametrize("command", ["phoneblock/phonebooks", "phoneblock/contact/add"])
+async def test_contact_websocket(hass, entry, api_mock, hass_ws_client, command):
+    """Return contact command results, dongle errors and missing-entry errors."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    coordinator = entry.runtime_data
+    coordinator.client.phonebooks = AsyncMock(
+        return_value={"ok": True, "phonebooks": []}
+    )
+    coordinator.client.add_contact = AsyncMock()
+    client = await hass_ws_client(hass)
+    fields = {"number": "123", "name": "A"} if command.endswith("/add") else {}
+    await client.send_json_auto_id({"type": command, **fields})
+    result = await client.receive_json()
+    assert result["success"]
+    assert result["result"] == ({} if fields else {"ok": True, "phonebooks": []})
+    method = coordinator.client.add_contact if fields else coordinator.client.phonebooks
+    method.side_effect = PhoneBlockError("tr064")
+    await client.send_json_auto_id({"type": command, **fields})
+    result = await client.receive_json()
+    assert result["error"]["code"] == "tr064"
+    await client.send_json_auto_id({"type": command, "device_id": "missing", **fields})
+    result = await client.receive_json()
+    assert result["error"]["code"] == "entry_not_found"
 
 
 async def test_card_subscription_by_device(hass, entry, api_mock, hass_ws_client):
