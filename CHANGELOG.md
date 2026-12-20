@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-20)
 
 - Add a caller without a name to a Fritz!Box phonebook, with `+ Contact` on
   the card or with the new `phoneblock.add_contact` action. Needs the
