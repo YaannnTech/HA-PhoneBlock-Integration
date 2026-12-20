@@ -104,11 +104,20 @@
     "cannot_connect": {"message": "PhoneBlock ist nicht erreichbar."},
     "device_forbidden": {"message": "Der Dongle hat den Netzwerkclient abgewiesen."},
     "invalid_response": {"message": "PhoneBlock hat eine ung\u00fcltige Antwort gesendet."},
-    "invalid_number": {"message": "Diese Nummer kann nicht bewertet werden."},
+    "invalid_number": {"message": "Diese Nummer ist ung\u00fcltig."},
     "invalid_rating": {"message": "Die Bewertung ist ung\u00fcltig."},
     "is_contact": {"message": "Ein Telefonbuchkontakt kann nicht als Spam gemeldet werden."},
     "no_token": {"message": "PhoneBlock hat keinen Kontotoken."},
     "rate_failed": {"message": "PhoneBlock hat die Bewertung nicht angenommen."},
+    "invalid": {"message": "Die Angaben sind ung\u00fcltig."},
+    "invalid_name": {"message": "Gib einen g\u00fcltigen Kontaktnamen ein."},
+    "invalid_type": {"message": "Der Nummerntyp ist ung\u00fcltig."},
+    "no_fritzbox": {"message": "Richte die Fritz!Box im SIP-Assistenten ein."},
+    "no_phonebook": {"message": "W\u00e4hle ein Telefonbuch."},
+    "not_writable": {"message": "Das Telefonbuch ist schreibgesch\u00fctzt."},
+    "phonebook_moved": {"message": "Das Telefonbuch wurde verschoben. W\u00e4hle es erneut."},
+    "tr064": {"message": "Die Fritz!Box konnte das Telefonbuch nicht aktualisieren."},
+    "oom": {"message": "PhoneBlock hat nicht genug Speicher."},
     "unknown": {"message": "PhoneBlock hat einen unerwarteten Fehler gemeldet."},
     "entry_required": {"message": "Ein Ger\u00e4t angeben, wenn nicht genau ein PhoneBlock aktiv ist."},
     "entry_not_found": {"message": "Das ausgew\u00e4hlte PhoneBlock-Ger\u00e4t ist nicht aktiv."}
@@ -123,6 +132,18 @@
           "description": "Leer lassen, wenn nur ein PhoneBlock aktiv ist."
         },
         "number": {"name": "Nummer", "description": "Die zu bewertende Telefonnummer."}
+      }
+    },
+    "add_contact": {
+      "name": "Kontakt anlegen",
+      "description": "Einen Anrufer im Fritz!Box-Telefonbuch anlegen.",
+      "fields": {
+        "device_id": {"name": "PhoneBlock-Ger\u00e4t", "description": "Leer lassen, wenn nur ein PhoneBlock aktiv ist."},
+        "number": {"name": "Nummer", "description": "Die Nummer des Anrufers."},
+        "name": {"name": "Name", "description": "Der Kontaktname."},
+        "type": {"name": "Nummerntyp", "description": "Der Nummerntyp des Kontakts."},
+        "vip": {"name": "Wichtige Person (VIP)", "description": "Den Kontakt als wichtig markieren."},
+        "phonebook_id": {"name": "Telefonbuch-ID", "description": "Leer lassen f\u00fcr das gespeicherte Telefonbuch."}
       }
     },
     "add_to_whitelist": {

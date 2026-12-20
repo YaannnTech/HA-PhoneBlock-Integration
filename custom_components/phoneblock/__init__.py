@@ -25,6 +25,7 @@ from homeassistant.helpers.storage import Store
 
 from .api import PhoneBlockClient, PhoneBlockError
 from .const import CONF_KIND, CONF_SLUG, DOMAIN, ERROR_CODES, KIND_APP
+from .contact import add_contact
 from .coordinator import PhoneBlockCoordinator
 from .entity import default_entity_id
 from .supervisor import app_url
@@ -117,20 +118,45 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             )
         coordinator = entry.runtime_data
         try:
-            await coordinator.client.rate(
-                call.data["number"], spam=call.service == "report_spam"
-            )
+            if call.service == "add_contact":
+                await add_contact(
+                    entry,
+                    call.data["number"],
+                    call.data["name"],
+                    call.data["type"],
+                    call.data["vip"],
+                    call.data.get("phonebook_id"),
+                    lookup_name=True,
+                )
+            else:
+                await coordinator.client.rate(
+                    call.data["number"], spam=call.service == "report_spam"
+                )
         except PhoneBlockError as err:
             key = err.code if err.code in ERROR_CODES else "unknown"
             error = (
                 ServiceValidationError
-                if key in {"invalid_number", "invalid_rating", "is_contact", "no_token"}
+                if key
+                in {
+                    "invalid",
+                    "invalid_number",
+                    "invalid_rating",
+                    "is_contact",
+                    "no_token",
+                    "invalid_name",
+                    "invalid_type",
+                    "no_fritzbox",
+                    "no_phonebook",
+                    "not_writable",
+                    "phonebook_moved",
+                }
                 else HomeAssistantError
             )
             raise error(translation_domain=DOMAIN, translation_key=key) from err
-        coordinator.invalidate_status()
-        coordinator.force_full_fetch()
-        await coordinator.async_refresh()
+        if call.service != "add_contact":
+            coordinator.invalidate_status()
+            coordinator.force_full_fetch()
+            await coordinator.async_refresh()
 
     schema = vol.Schema(
         {
@@ -140,6 +166,23 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     )
     for service in ("report_spam", "add_to_whitelist"):
         hass.services.async_register(DOMAIN, service, handle_action, schema=schema)
+    hass.services.async_register(
+        DOMAIN,
+        "add_contact",
+        handle_action,
+        schema=vol.Schema(
+            {
+                vol.Optional("device_id"): cv.string,
+                vol.Required("number"): cv.string,
+                vol.Required("name"): cv.string,
+                vol.Optional("type", default="home"): vol.In(
+                    ("home", "mobile", "work", "fax_home", "fax_work")
+                ),
+                vol.Optional("vip", default=False): cv.boolean,
+                vol.Optional("phonebook_id"): cv.string,
+            }
+        ),
+    )
     return True
 
 

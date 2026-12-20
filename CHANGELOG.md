@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Add a caller without a name to a Fritz!Box phonebook, with `+ Contact` on
+  the card or with the new `phoneblock.add_contact` action. Needs the
+  Fritz!Box setup from the SIP wizard, and for the app version 2.0.2.4 or
+  newer.
+- The card's dialog warns when the number is rated as spam: With a PhoneBlock
+  token, adding it also moves it onto the PhoneBlock whitelist.
+
 ## 0.3.1 (2026-12-15)
 
 - The Marketplace (HACS) lists the integration as "PhoneBlock Integration",

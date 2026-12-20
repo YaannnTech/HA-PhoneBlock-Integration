@@ -237,6 +237,14 @@ class PhoneBlockCallsCard extends HTMLElement {
       dialog::backdrop { background: rgba(0, 0, 0, .5); }
       .dialog-body { padding: 16px; color: var(--primary-text-color); }
       .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+      .contact-field { display: block; margin-top: 12px; }
+      .contact-field[hidden] { display: none; }
+      .contact-title { font-size: 1.2em; font-weight: 500; margin-bottom: 8px; }
+      .contact-number { font-weight: 600; }
+      .contact-field input:not([type=checkbox]), .contact-field select {
+        display: block; box-sizing: border-box; width: 100%; padding: 8px; font: inherit; }
+      .contact-warning, .contact-error { color: var(--warning-color, var(--error-color));
+        margin-top: 12px; }
     `;
     card.append(style);
     if (this.config.hide_title !== true) {
@@ -358,6 +366,25 @@ class PhoneBlockCallsCard extends HTMLElement {
             } finally {
               this._pending.delete(call.number);
               for (const item of this._buttons.get(call.number) || []) item.disabled = false;
+            }
+          });
+          row.append(button);
+        }
+        // Only rows without any name: A name, even one like "Spam ...", comes
+        // from a phonebook already.
+        if (data.phonebook_available && /^\+?[0-9]{3,31}$/.test(call.number || "") &&
+            !display.trim() &&
+            (OPEN.includes(call.assessment) ||
+             ["spam", "spam_list", "blacklist"].includes(call.assessment))) {
+          const button = document.createElement("button");
+          button.textContent = de ? "+ Kontakt" : "+ Contact";
+          button._phoneblockAction = "contact";
+          button.disabled = this._pending.has(call.number);
+          if (!this._buttons.has(call.number)) this._buttons.set(call.number, []);
+          this._buttons.get(call.number).push(button);
+          button.addEventListener("click", () => {
+            if (!this._pending.has(call.number) && !this._dialog) {
+              this.contactDialog(call, data, text, button, de, displayNumber);
             }
           });
           row.append(button);
@@ -565,6 +592,230 @@ class PhoneBlockCallsCard extends HTMLElement {
         cancel.focus();
       }
     });
+  }
+
+  contactDialog(call, data, text, trigger, de, displayNumber) {
+    const t = de ? {
+      title: "Kontakt in der Fritz!Box anlegen",
+      hint: "Der Kontakt bleibt in der Fritz!Box und wird nicht an PhoneBlock gesendet.",
+      name: "Name", type: "Nummerntyp", vip: "Wichtige Person (VIP)",
+      types: ["Privat", "Mobil", "Arbeit", "Fax privat", "Fax Arbeit"],
+      save: "Anlegen", book: "Telefonbuch", readonly: "schreibgesch\u00fctzt",
+      none: "Kein beschreibbares Telefonbuch verf\u00fcgbar.",
+      warning: "Diese Nummer ist als Spam bewertet. Als Kontakt angelegt, kommt sie auch auf deine " +
+        "PhoneBlock-Whitelist, und PhoneBlock blockiert sie nicht mehr.",
+      success: "Kontakt angelegt",
+      errors: {
+        invalid: "Die Angaben sind ung\u00fcltig.", invalid_name: "Gib einen Namen ein.",
+        invalid_number: "Die Nummer ist ung\u00fcltig.",
+        invalid_type: "Der Nummerntyp ist ung\u00fcltig.",
+        no_fritzbox: "Richte die Fritz!Box im SIP-Assistenten ein.",
+        no_phonebook: "W\u00e4hle ein Telefonbuch.",
+        not_writable: "Das Telefonbuch ist schreibgesch\u00fctzt.",
+        phonebook_moved: "Das Telefonbuch wurde verschoben. W\u00e4hle es erneut.",
+        tr064: "Die Fritz!Box konnte das Telefonbuch nicht aktualisieren.",
+        oom: "PhoneBlock hat nicht genug Speicher.",
+        fallback: "Der Kontakt konnte nicht angelegt werden.",
+      },
+    } : {
+      title: "Add contact to the Fritz!Box",
+      hint: "The contact stays in the Fritz!Box and is not sent to PhoneBlock.",
+      name: "Name", type: "Number type", vip: "Important person (VIP)",
+      types: ["Home", "Mobile", "Work", "Home fax", "Work fax"],
+      save: "Save", book: "Phonebook", readonly: "read-only",
+      none: "No writable phonebook available.",
+      warning: "This number is rated as spam. Adding it as a contact also moves it onto your " +
+        "PhoneBlock whitelist, so PhoneBlock no longer blocks it.",
+      success: "Contact added",
+      errors: {
+        invalid: "The details are invalid.", invalid_name: "Enter a name.",
+        invalid_number: "The number is invalid.", invalid_type: "The number type is invalid.",
+        no_fritzbox: "Set up the Fritz!Box in the SIP wizard.", no_phonebook: "Choose a phonebook.",
+        not_writable: "The phonebook is read-only.",
+        phonebook_moved: "The phonebook moved. Choose it again.",
+        tr064: "The Fritz!Box could not update the phonebook.", oom: "PhoneBlock ran out of memory.",
+        fallback: "The contact could not be added.",
+      },
+    };
+    const haDialog = Boolean(customElements.get("ha-dialog"));
+    const dialog = document.createElement(haDialog ? "ha-dialog" : "dialog");
+    const legacy = haDialog && !("accessibleLabel" in dialog);
+    this._dialog = dialog;
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.setAttribute("aria-label", t.title);
+    if (legacy) dialog.heading = t.title;
+    else if (haDialog) {
+      dialog.accessibleLabel = t.title;
+      dialog.withoutHeader = true;
+    }
+    const body = document.createElement("div");
+    body.className = "dialog-body";
+    const title = document.createElement("div");
+    title.className = "contact-title";
+    title.textContent = t.title;
+    const number = document.createElement("div");
+    number.className = "contact-number";
+    // The same form as in the row, which the user just clicked.
+    number.textContent = displayNumber;
+    const hint = document.createElement("p");
+    hint.textContent = t.hint;
+    const field = (labelText, control) => {
+      const label = document.createElement("label");
+      label.className = "contact-field";
+      const caption = document.createElement("span");
+      caption.textContent = labelText;
+      label.append(caption, control);
+      return label;
+    };
+    const name = document.createElement("input");
+    name.type = "text";
+    name.maxLength = 47;
+    name.required = true;
+    const type = document.createElement("select");
+    const types = ["home", "mobile", "work", "fax_home", "fax_work"];
+    types.forEach((value, index) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = t.types[index];
+      type.append(option);
+    });
+    type.value = "home";
+    const vip = document.createElement("input");
+    vip.type = "checkbox";
+    const books = document.createElement("select");
+    const bookField = field(t.book, books);
+    bookField.hidden = true;
+    const message = document.createElement("div");
+    message.className = "contact-error";
+    message.setAttribute("role", "status");
+    const actions = document.createElement("div");
+    actions.className = "dialog-actions";
+    const cancel = document.createElement("button");
+    cancel.textContent = text.cancel;
+    cancel.setAttribute("autofocus", "");
+    const save = document.createElement("button");
+    save.textContent = t.save;
+    actions.append(cancel, save);
+    if (!legacy) body.append(title);
+    body.append(number, hint, field(t.name, name), field(t.type, type), field(t.vip, vip),
+      bookField, message);
+    if (data.token_set && ["spam", "spam_list", "blacklist"].includes(call.assessment)) {
+      const warning = document.createElement("p");
+      warning.className = "contact-warning";
+      warning.textContent = t.warning;
+      body.append(warning);
+    }
+    body.append(actions);
+    dialog.append(body);
+    let pending = false;
+    let closeWhenDone = false;
+    let phonebooks = [];
+    const finish = (success) => {
+      if (this._dialog !== dialog) return;
+      if (pending) {
+        // Home Assistant may close its dialog while a save is running; finish
+        // once the save is done, so the card does not keep waiting for it.
+        closeWhenDone = true;
+        return;
+      }
+      this._dialog = null;
+      dialog.remove();
+      if (this._renderAfterDialog) {
+        this._renderAfterDialog = false;
+        this.render();
+      }
+      const buttons = this._buttons.get(call.number) || [];
+      const button = buttons.includes(trigger) ? trigger
+        : buttons.find((item) => item._phoneblockAction === "contact");
+      if (button?.isConnected) button.focus();
+      else { this.setAttribute("tabindex", "-1"); this.focus(); }
+      if (success) this.notify(success);
+      else if (this.config.test_mode) this.notify(text.testCancel);
+    };
+    const submit = async () => {
+      if (pending) return;
+      if (!name.value?.trim()) { message.textContent = t.errors.invalid_name; return; }
+      const selected = bookField.hidden ? null
+        : phonebooks.find((book) => String(book.id) === books.value && book.writable === true);
+      if (!bookField.hidden && !selected) { message.textContent = t.none; return; }
+      if (this.config.test_mode) { finish(text.testOk); return; }
+      pending = true;
+      save.disabled = true;
+      cancel.disabled = true;
+      this._pending.add(call.number);
+      for (const button of this._buttons.get(call.number) || []) button.disabled = true;
+      try {
+        await this._hass.connection.sendMessagePromise({
+          type: "phoneblock/contact/add", device_id: data.device_id,
+          number: call.number, name: name.value.trim(),
+          number_type: type.value, vip: vip.checked === true,
+          ...(selected ? { phonebook_id: String(selected.id), phonebook_name: selected.name } : {}),
+        });
+        pending = false;
+        finish(t.success);
+      } catch (error) {
+        const code = error?.code;
+        message.textContent = t.errors[code] || t.errors.fallback;
+        if (["no_phonebook", "not_writable", "phonebook_moved"].includes(code)) {
+          try {
+            const result = await this._hass.connection.sendMessagePromise({
+              type: "phoneblock/phonebooks", device_id: data.device_id,
+            });
+            phonebooks = result.phonebooks;
+            if (!Array.isArray(phonebooks)) throw new Error("Invalid phonebooks");
+            books.replaceChildren();
+            for (const book of phonebooks) {
+              const option = document.createElement("option");
+              option.value = String(book.id);
+              option.textContent = book.name + (book.writable ? "" : ` (${t.readonly})`);
+              option.disabled = book.writable !== true;
+              books.append(option);
+            }
+            bookField.hidden = false;
+            const preferred = phonebooks.find((book) => book.writable === true &&
+              String(book.id) === String(result.selected)) ||
+              phonebooks.find((book) => book.writable === true);
+            books.value = preferred ? String(preferred.id) : "";
+            if (!preferred) message.textContent = t.none;
+          } catch (lookupError) {
+            message.textContent = t.errors[lookupError?.code] || t.errors.fallback;
+          }
+        }
+      } finally {
+        pending = false;
+        save.disabled = false;
+        cancel.disabled = false;
+        this._pending.delete(call.number);
+        for (const button of this._buttons.get(call.number) || []) button.disabled = false;
+        if (closeWhenDone && this._dialog === dialog) {
+          finish(false);
+          if (message.textContent) this.notify(message.textContent);
+        }
+      }
+    };
+    cancel.addEventListener("click", () => finish(false));
+    save.addEventListener("click", submit);
+    dialog.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault(); event.stopPropagation(); finish(false);
+      } else if (event.key === "Enter") {
+        const target = event.composedPath?.()[0] || event.target;
+        if (target === cancel) {
+          event.preventDefault(); event.stopPropagation(); finish(false);
+        } else if (target === name || target === save) {
+          event.preventDefault(); event.stopPropagation(); submit();
+        }
+      }
+    }, true);
+    dialog.addEventListener("cancel", (event) => { event.preventDefault(); finish(false); });
+    dialog.addEventListener("closed", () => finish(false));
+    dialog.addEventListener("close", () => finish(false));
+    this._root.append(dialog);
+    if (haDialog) {
+      dialog.open = true;
+      dialog.addEventListener("opened", () => { if (this._dialog === dialog) cancel.focus(); });
+    } else { dialog.showModal(); cancel.focus(); }
   }
 
   notify(message) {

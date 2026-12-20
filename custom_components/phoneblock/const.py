@@ -24,6 +24,15 @@ ERROR_CODES = frozenset(
         "is_contact",
         "no_token",
         "rate_failed",
+        "invalid",
+        "invalid_name",
+        "invalid_type",
+        "no_fritzbox",
+        "no_phonebook",
+        "not_writable",
+        "phonebook_moved",
+        "tr064",
+        "oom",
     }
 )
 # Daily sync plus a margin.

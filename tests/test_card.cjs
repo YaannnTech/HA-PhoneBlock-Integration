@@ -129,6 +129,126 @@ function dialogButtons(card) {
 }
 
 async function main() {
+  {
+  const contactCalls = [
+    { number: "123", assessment: "unknown" },
+    { number: "124", assessment: "suspect" },
+    { number: "125", assessment: "error" },
+    { number: "126", assessment: "spam" },
+    { number: "127", assessment: "spam_list" },
+    { number: "128", assessment: "blacklist" },
+    { number: "129", assessment: "name_pattern" },
+    { number: "130", assessment: "legitimate" },
+    { number: "131", assessment: "unknown", display: "Alice" },
+    { number: "anonymous", assessment: "unknown" },
+  ];
+  const contacts = setup(contactCalls);
+  const contactButtons = () => actionButtons(contacts)
+    .filter((button) => button._phoneblockAction === "contact");
+  assert.equal(contactButtons().length, 0);
+  push(contacts, { phonebook_available: true, token_set: false });
+  assert.equal(contactButtons().length, 6);
+  for (const token of [false, true]) {
+    push(contacts, { token_set: token });
+    for (let i = 0; i < 6; i++) {
+      contactButtons()[i].emit("click");
+      assert.equal(find(contacts._dialog, (item) => item.className === "contact-warning").length,
+        token && i >= 3 ? 1 : 0);
+      assert.equal(contacts.shadowRoot.activeElement, dialogButtons(contacts)[0]);
+      dialogButtons(contacts)[0].emit("click");
+    }
+  }
+  const requests = [];
+  contacts._hass.connection.sendMessagePromise = async (request) => {
+    requests.push(request);
+    if (requests.length === 1) throw { code: "no_phonebook" };
+    if (request.type === "phoneblock/phonebooks") return {
+      selected: "0", phonebooks: [
+        { id: 0, name: "Online", writable: false },
+        { id: 1, name: "Home", writable: true },
+      ],
+    };
+    return {};
+  };
+  contactButtons()[0].emit("click");
+  const dialog = contacts._dialog;
+  const nameInput = find(dialog, (item) => item.tag === "input" && item.type === "text")[0];
+  dialogButtons(contacts)[1].emit("click");
+  assert.equal(requests.length, 0);
+  assert.match(find(dialog, (item) => item.className === "contact-error")[0].textContent, /name/i);
+  nameInput.value = "Alice";
+  dialogButtons(contacts)[1].emit("click");
+  await new Promise(setImmediate);
+  assert.equal(requests[0].type, "phoneblock/contact/add");
+  assert.equal(requests[1].type, "phoneblock/phonebooks");
+  const picker = find(dialog, (item) => item.tag === "select")[1];
+  assert.equal(picker.children[0].disabled, true);
+  assert.match(picker.children[0].textContent, /read-only/);
+  assert.equal(picker.value, "1");
+  dialogButtons(contacts)[1].emit("click");
+  await new Promise(setImmediate);
+  assert.equal(requests[2].phonebook_id, "1");
+  assert.equal(requests[2].phonebook_name, "Home");
+  assert.equal(contacts._dialog, null);
+  assert.equal(contacts.event.detail.message, "Contact added");
+
+  contacts._hass.connection.sendMessagePromise = async () => { throw { code: "tr064" }; };
+  contactButtons()[0].emit("click");
+  find(contacts._dialog, (item) => item.tag === "input" && item.type === "text")[0].value = "A";
+  dialogButtons(contacts)[1].emit("click");
+  await new Promise(setImmediate);
+  assert.match(find(contacts._dialog, (item) => item.className === "contact-error")[0].textContent,
+    /Fritz!Box/);
+  assert.equal(dialogButtons(contacts)[1].disabled, false);
+  dialogButtons(contacts)[0].emit("click");
+
+  // A name from a phonebook, even one that looks like a spam marker, is no
+  // row for "+ Contact".
+  const named = setup([{ number: "140", assessment: "unknown", display: "Spam Repair" }]);
+  push(named, { phonebook_available: true });
+  assert.equal(actionButtons(named)
+    .filter((button) => button._phoneblockAction === "contact").length, 0);
+
+  // Enter submits only from the name field or Save, not from the type list.
+  const sent = [];
+  contacts._hass.connection.sendMessagePromise = async (request) => { sent.push(request); };
+  contactButtons()[0].emit("click");
+  const enterDialog = contacts._dialog;
+  const enterName = find(enterDialog, (item) => item.tag === "input" && item.type === "text")[0];
+  enterName.value = "B";
+  const typeSelect = find(enterDialog, (item) => item.tag === "select")[0];
+  assert.equal(key(enterDialog, "Enter", typeSelect).prevented, undefined);
+  await new Promise(setImmediate);
+  assert.equal(sent.length, 0);
+  assert.equal(key(enterDialog, "Enter", enterName).prevented, true);
+  await new Promise(setImmediate);
+  assert.equal(sent.length, 1);
+  assert.equal(contacts._dialog, null);
+
+  // Closed while a save runs: The dialog ends after the save and the error
+  // still reaches the user.
+  let reject;
+  contacts._hass.connection.sendMessagePromise = () => new Promise((_, no) => { reject = no; });
+  contactButtons()[0].emit("click");
+  const closing = contacts._dialog;
+  find(closing, (item) => item.tag === "input" && item.type === "text")[0].value = "C";
+  dialogButtons(contacts)[1].emit("click");
+  closing.emit("closed");
+  assert.equal(contacts._dialog, closing);
+  reject({ code: "tr064" });
+  await new Promise(setImmediate);
+  assert.equal(contacts._dialog, null);
+  assert.match(contacts.event.detail.message, /Fritz!Box/);
+
+  const testContact = setup([contactCalls[0]], "en", { test_mode: true });
+  push(testContact, { phonebook_available: true });
+  testContact._hass.connection.sendMessagePromise = () => { throw new Error("Sent in test mode"); };
+  actionButtons(testContact).find((button) => button._phoneblockAction === "contact").emit("click");
+  find(testContact._dialog, (item) => item.tag === "input" && item.type === "text")[0].value = "A";
+  dialogButtons(testContact)[1].emit("click");
+  assert.match(testContact.event.detail.message, /nothing sent/);
+  }
+
   const verdictCalls = [
     { assessment: "spam_list", wildcard: true },
     { assessment: "spam_list", wildcard: false },

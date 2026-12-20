@@ -265,6 +265,7 @@ what PhoneBlock did and let you rate calls from Home Assistant.
 
 - Shows the recent calls with name or verdict, time and number.
 - Offers Spam and Whitelist buttons with a confirmation dialog.
+- Adds a caller without a name to the Fritz!Box phonebook with `+ Contact`.
 
 **The integration**, in Home Assistant:
 
@@ -276,7 +277,7 @@ what PhoneBlock did and let you rate calls from Home Assistant.
   PhoneBlock web UI, are there too. See [Call counters](#call-counters).
 - Shows the SIP registration, account and blocklist status, and raises Repairs
   warnings for SIP and account problems.
-- Offers Spam and Whitelist actions for scripts and automations.
+- Offers Spam, Whitelist and Add contact actions for scripts and automations.
 - Offers a diagnostics download without numbers, names or addresses.
 - Connects only to PhoneBlock on your network and does not contact
   phoneblock.net directly.
@@ -292,6 +293,9 @@ Home Assistant reach it the same way as ratings in its web UI.
   protection turned off.
 - A PhoneBlock account linked in the PhoneBlock web UI, for the Spam and
   Whitelist actions.
+- For `+ Contact` and the Add contact action: The Fritz!Box set up through the
+  Fritz!Box path of the SIP wizard in the PhoneBlock web UI, and for the app
+  version 2.0.2.4 or newer.
 
 ## Getting started
 
@@ -466,7 +470,7 @@ test_mode: false
 | `hide_title` | Boolean | `false` | Hide the title when true. |
 | `max_rows` | Integer | `10` | Maximum number of calls displayed. |
 | `visible_rows` | Integer | Unset | Rows shown before scrolling. |
-| `test_mode` | Boolean | `false` | Try confirmation without sending ratings. |
+| `test_mode` | Boolean | `false` | Try dialogs without sending actions. |
 
 The default title is localized, for example `PhoneBlock: Letzte Anrufe` in German.
 
@@ -502,8 +506,17 @@ suspect, or error rows can show `Spam`. Contact rows never show `Spam`; they sho
 `Whitelist` only when their verdict is spam.
 Selecting an action opens a confirmation dialog with `Cancel` focused by default.
 
-With `test_mode: true`, the card exercises the confirmation dialog without
-sending a rating. Dates and times follow the Home Assistant profile settings,
+With the Fritz!Box set up in the SIP wizard, rows without a name show
+`+ Contact` when their verdict is unknown, suspect, error or spam (not a name
+pattern match). The dialog asks for the name, the number type and VIP; it asks
+for the phonebook only when PhoneBlock has none stored or the stored one cannot
+be used. The contact stays in the Fritz!Box. For a number rated as spam,
+PhoneBlock also moves it onto your PhoneBlock whitelist when a token is set, so
+it is no longer blocked; the dialog warns about this. The app needs version
+2.0.2.4 or newer.
+
+With `test_mode: true`, the card exercises the dialogs without sending an
+action. Dates and times follow the Home Assistant profile settings,
 with two-digit date and time components. Today and yesterday use localized labels.
 
 ## Actions
@@ -513,6 +526,12 @@ required `number` and an optional `device_id`. In the action editor, the
 `PhoneBlock device` field picks the device from a list; leave it empty when only
 one PhoneBlock is set up. The card's buttons send the number as
 PhoneBlock reported it; a service call sends the number it is given.
+
+`phoneblock.add_contact` takes `number` and `name`, and optional `device_id`,
+`type`, `vip` and `phonebook_id`. It uses the stored phonebook unless an ID is
+provided. The Fritz!Box must be configured in the SIP wizard; the app needs
+version 2.0.2.4 or newer. With a PhoneBlock token, adding a spam-rated number
+also adds it to the PhoneBlock whitelist.
 
 Each setup path asks for a device name. It is shown on the card and in device
 pickers; the default is `PhoneBlock`, or the lowest unused `PhoneBlock N`.
