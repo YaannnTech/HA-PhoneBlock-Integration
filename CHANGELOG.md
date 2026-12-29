@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Fix adding a dongle, Docker or Linux device by its address, and changing
+  the address later: The form failed with "Unknown error occurred" (#29).
+- An address that is not a host name or IP address with an optional port now
+  shows an error in the form. Spaces before and after it are ignored.
+- Diagnostics no longer contain the error text of the last blocklist update.
+
 ## 0.4.0 (2026-12-20)
 
 - Add a caller without a name to a Fritz!Box phonebook, with `+ Contact` on

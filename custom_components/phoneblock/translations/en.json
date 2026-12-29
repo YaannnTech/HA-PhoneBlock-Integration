@@ -33,6 +33,7 @@
       }
     },
     "error": {
+      "invalid_host": "Enter only a host name or IP address, optionally with a port.",
       "cannot_connect": "Cannot connect to PhoneBlock.",
       "access_protection": "Turn off access protection in the PhoneBlock web UI.",
       "device_forbidden": "The dongle refused the network client.",

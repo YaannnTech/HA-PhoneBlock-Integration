@@ -31,8 +31,9 @@ DEVICE_ERRORS = {
 
 def normalize_host(host: str) -> str:
     """Accept only a hostname or IP address with an optional port."""
+    host = host.strip()
     try:
-        url = URL("http://" + host.strip())
+        url = URL("http://" + host)
         if (
             not url.host
             or url.user is not None
@@ -135,23 +136,27 @@ class PhoneBlockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Validate a network device."""
         errors = {}
         if user_input is not None:
-            host = user_input[CONF_HOST]
             name = user_input[CONF_NAME].strip() or self._default_name()
-            await self.async_set_unique_id(host)
-            self._abort_if_unique_id_configured()
-            if (error := await self._async_validate_device(host)) is None:
-                return self.async_create_entry(
-                    title=name,
-                    data={CONF_KIND: KIND_DEVICE, CONF_HOST: host},
-                )
-            errors["base"] = error
+            try:
+                host = normalize_host(user_input[CONF_HOST])
+            except vol.Invalid:
+                errors[CONF_HOST] = "invalid_host"
+            else:
+                await self.async_set_unique_id(host)
+                self._abort_if_unique_id_configured()
+                if (error := await self._async_validate_device(host)) is None:
+                    return self.async_create_entry(
+                        title=name,
+                        data={CONF_KIND: KIND_DEVICE, CONF_HOST: host},
+                    )
+                errors["base"] = error
         default_name = self._default_name()
         return self.async_show_form(
             step_id="device",
             data_schema=self.add_suggested_values_to_schema(
                 vol.Schema(
                     {
-                        vol.Required(CONF_HOST): normalize_host,
+                        vol.Required(CONF_HOST): cv.string,
                         vol.Required(CONF_NAME, default=default_name): cv.string,
                     }
                 ),
@@ -167,19 +172,23 @@ class PhoneBlockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return await self.async_step_reconfigure_app()
         errors = {}
         if user_input is not None:
-            host = user_input[CONF_HOST]
-            if host != entry.unique_id:
-                await self.async_set_unique_id(host)
-                self._abort_if_unique_id_configured()
-            if (error := await self._async_validate_device(host)) is None:
-                return self.async_update_reload_and_abort(
-                    entry, unique_id=host, data_updates={CONF_HOST: host}
-                )
-            errors["base"] = error
+            try:
+                host = normalize_host(user_input[CONF_HOST])
+            except vol.Invalid:
+                errors[CONF_HOST] = "invalid_host"
+            else:
+                if host != entry.unique_id:
+                    await self.async_set_unique_id(host)
+                    self._abort_if_unique_id_configured()
+                if (error := await self._async_validate_device(host)) is None:
+                    return self.async_update_reload_and_abort(
+                        entry, unique_id=host, data_updates={CONF_HOST: host}
+                    )
+                errors["base"] = error
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
-                vol.Schema({vol.Required(CONF_HOST): normalize_host}),
+                vol.Schema({vol.Required(CONF_HOST): cv.string}),
                 user_input or {CONF_HOST: entry.data[CONF_HOST]},
             ),
             errors=errors,

@@ -33,6 +33,7 @@
       }
     },
     "error": {
+      "invalid_host": "Nur einen Hostnamen oder eine IP-Adresse eingeben, optional mit Port.",
       "cannot_connect": "PhoneBlock ist nicht erreichbar.",
       "access_protection": "Den Zugangsschutz in PhoneBlock ausschalten.",
       "device_forbidden": "Der Dongle hat den Netzwerkclient abgewiesen.",
