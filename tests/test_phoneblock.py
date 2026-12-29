@@ -25,6 +25,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
+from homeassistant.setup import async_setup_component
 from homeassistant.util import slugify
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -274,7 +275,85 @@ async def test_device_flow_cannot_connect(hass, aioclient_mock):
     assert result["errors"]["base"] == "cannot_connect"
 
 
-@pytest.mark.parametrize("host", ["http://example.test", "user@host", "host/path"])
+async def _flow_client(hass, hass_client):
+    """Return a client for the config flow HTTP API used by the frontend."""
+    # The client freezes the HTTP router, so load everything with views first.
+    for component in ("config", "frontend"):
+        assert await async_setup_component(hass, component, {})
+    return await hass_client()
+
+
+async def _post_flow(client, path, data):
+    """Post to the config flow HTTP API and return the serialized result."""
+    response = await client.post(f"/api/config/config_entries/flow{path}", json=data)
+    assert response.status == 200, await response.text()
+    return await response.json()
+
+
+async def test_device_flow_over_http(hass, hass_client, aioclient_mock):
+    """Serialize the device form, reject a bad address, and normalize a good one."""
+    aioclient_mock.get(f"{BASE}/api/status", json=STATUS)
+    client = await _flow_client(hass, hass_client)
+    result = await _post_flow(client, "", {"handler": DOMAIN})
+    path = f"/{result['flow_id']}"
+    result = await _post_flow(client, path, {"kind": "device"})
+    assert result["step_id"] == "device"
+    assert [field["name"] for field in result["data_schema"]] == ["host", "name"]
+
+    bad = {"host": "http://phoneblock.test/setup", "name": "Office"}
+    result = await _post_flow(client, path, bad)
+    assert result["type"] == "form"
+    assert result["errors"] == {"host": "invalid_host"}
+    suggested = {
+        field["name"]: field["description"]["suggested_value"]
+        for field in result["data_schema"]
+    }
+    assert suggested == bad
+
+    good = {"host": " PhoneBlock.test ", "name": "Office"}
+    with patch("custom_components.phoneblock.async_setup_entry", return_value=True):
+        result = await _post_flow(client, path, good)
+        await hass.async_block_till_done()
+    assert result["type"] == "create_entry"
+    (entry,) = hass.config_entries.async_entries(DOMAIN)
+    assert entry.title == "Office"
+    assert entry.unique_id == "phoneblock.test:80"
+    assert entry.data == {"kind": "device", "host": "phoneblock.test:80"}
+
+
+async def test_reconfigure_flow_over_http(hass, hass_client, entry, aioclient_mock):
+    """Serialize the address form, reject a bad address, and save a good one."""
+    aioclient_mock.get("http://new.test:8080/api/status", json=STATUS)
+    client = await _flow_client(hass, hass_client)
+    start = {"handler": DOMAIN, "entry_id": entry.entry_id}
+    result = await _post_flow(client, "", start)
+    path = f"/{result['flow_id']}"
+    assert result["step_id"] == "reconfigure"
+    assert [field["name"] for field in result["data_schema"]] == ["host"]
+
+    result = await _post_flow(client, path, {"host": "user@new.test"})
+    assert result["errors"] == {"host": "invalid_host"}
+    assert entry.data["host"] == "phoneblock.test"
+
+    with patch("custom_components.phoneblock.async_setup_entry", return_value=True):
+        result = await _post_flow(client, path, {"host": "NEW.test:8080"})
+        await hass.async_block_till_done()
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.unique_id == "new.test:8080"
+    assert entry.data["host"] == "new.test:8080"
+
+
+def test_invalid_host_error_is_translated():
+    """Explain a rejected address in every language."""
+    base = Path(__file__).parent.parent / "custom_components" / DOMAIN
+    for name in ("strings.json", "translations/en.json", "translations/de.json"):
+        errors = json.loads((base / name).read_text())["config"]["error"]
+        assert errors["invalid_host"]
+
+
+@pytest.mark.parametrize(
+    "host", ["http://example.test", "user@host", "host/path", "my host", " "]
+)
 def test_reject_invalid_hosts(host):
     """Do not accept credentials, URLs, or paths in the host field."""
     with pytest.raises(vol.Invalid):
@@ -2341,7 +2420,7 @@ async def test_blocklist_status_attributes_and_category(hass, entry, api_mock):
     registry = er.async_get(hass)
     assert registry.async_get(state.entity_id).entity_category == "diagnostic"
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
-    assert diagnostics["blocklist"]["last_error"] == "no route"
+    assert diagnostics["blocklist"]["last_error"] == "**REDACTED**"
     assert diagnostics["blocklist"]["state"] == "error"
 
 

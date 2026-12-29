@@ -52,10 +52,13 @@ async def async_get_config_entry_diagnostics(
         "entry": async_redact_data(dict(entry.data), REDACT_KEYS),
         "last_update_success": coordinator.last_update_success,
         "status": async_redact_data(coordinator.status, REDACT_KEYS),
-        "blocklist": {
-            key: (value.isoformat() if isinstance(value, datetime) else value)
-            for key, value in coordinator.status["blocklist"].items()
-        }
+        "blocklist": async_redact_data(
+            {
+                key: (value.isoformat() if isinstance(value, datetime) else value)
+                for key, value in coordinator.status["blocklist"].items()
+            },
+            REDACT_KEYS,
+        )
         if coordinator.status
         else None,
         "counters": coordinator.counters,
