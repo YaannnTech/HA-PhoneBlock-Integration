@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 (2026-12-29)
 
 - Fix adding a dongle, Docker or Linux device by its address, and changing
   the address later: The form failed with "Unknown error occurred" (#29).
