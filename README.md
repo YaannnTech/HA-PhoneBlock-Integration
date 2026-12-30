@@ -307,9 +307,8 @@ This button opens this repository in the Marketplace of your Home Assistant
 (called HACS before Home Assistant 2026.11). Download it there. Downloading
 only copies the files into Home Assistant; nothing is connected yet.
 
-Without the button: In the Marketplace, add
-`YaannnTech/HA-PhoneBlock-Integration` as a custom repository with the
-`Integration` category, then download PhoneBlock Integration.
+Without the button: In the Marketplace, search for `PhoneBlock Integration` and
+download it.
 
 Without the Marketplace: Copy `custom_components/phoneblock` into
 `config/custom_components/phoneblock`.
