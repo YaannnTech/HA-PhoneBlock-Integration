@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Stop using a device property that Home Assistant removes in 2027.10.
+  Without this change, cards with a `device` and actions that target a device
+  would stop working there. Home Assistant 2026.12 logs a warning about it
+  (#34).
+
 ## 0.4.1 (2026-12-29)
 
 - Fix adding a dongle, Docker or Linux device by its address, and changing

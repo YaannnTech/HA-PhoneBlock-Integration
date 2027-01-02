@@ -37,7 +37,7 @@ from custom_components.phoneblock.config_flow import (
 from custom_components.phoneblock.const import DOMAIN
 from custom_components.phoneblock.coordinator import PhoneBlockCoordinator
 from custom_components.phoneblock.diagnostics import async_get_config_entry_diagnostics
-from custom_components.phoneblock.entity import device_id_for_entry
+from custom_components.phoneblock.entity import device_id_for_entry, entry_for_device
 from custom_components.phoneblock.numbers import format_numbers
 from tests.conftest import BASE, STATUS
 
@@ -75,6 +75,63 @@ def test_device_id_for_entry_uses_available_registry_api(hass, entry, modern, fo
         legacy.assert_not_called()
     else:
         lookup.assert_called_once_with({(DOMAIN, entry.entry_id)}, set())
+
+
+class _DeprecatedDevice:
+    """A device whose config_entries must not be read."""
+
+    is_composite_device = False
+
+    def __init__(self, entry_id):
+        """Store the owning entry."""
+        self.config_entry_id = entry_id
+
+    @property
+    def config_entries(self):
+        """Fail like Home Assistant after the property is removed."""
+        raise AssertionError("Deprecated property read")
+
+
+@pytest.mark.parametrize("kind", ["modern", "legacy", "composite"])
+@pytest.mark.parametrize("found", [True, False])
+def test_entry_for_device_uses_available_property(hass, entry, kind, found):
+    """Find the entry on current and older versions, and for composite devices."""
+    entry_id = entry.entry_id if found else "other"
+    if kind == "modern":
+        device = _DeprecatedDevice(entry_id)
+    elif kind == "legacy":
+        device = SimpleNamespace(config_entries={entry_id, "helper"})
+    else:
+        device = SimpleNamespace(
+            config_entry_id="helper",
+            config_entries={entry_id, "helper"},
+            is_composite_device=True,
+        )
+    registry = SimpleNamespace(async_get=Mock(return_value=device))
+    with patch(
+        "custom_components.phoneblock.entity.dr.async_get", return_value=registry
+    ):
+        result = entry_for_device(hass, [entry], "device-id")
+    assert result is (entry if found else None)
+    registry.async_get.assert_called_once_with("device-id")
+
+
+async def test_device_lookups_do_not_use_deprecated_property(
+    hass, entry, api_mock, hass_ws_client, caplog
+):
+    """Target a device from the card and an action without a deprecation warning."""
+    api_mock.post(f"{BASE}/api/rate", json={"ok": True})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    device = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0]
+    _client, data = await _subscribe(hass, hass_ws_client, device_id=device.id)
+    assert data["device_id"] == device.id
+    await hass.services.async_call(
+        DOMAIN,
+        "report_spam",
+        {"number": "+491234", "device_id": device.id},
+        blocking=True,
+    )
+    assert "DeviceEntry.config_entries" not in caplog.text
 
 
 def test_service_translations_use_whitelist_language():
