@@ -12,7 +12,6 @@ from homeassistant.config_entries import (
     ConfigEntryState,
 )
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
@@ -21,7 +20,7 @@ from homeassistant.helpers.dispatcher import (
 from .api import PhoneBlockError
 from .const import DOMAIN
 from .contact import add_contact
-from .entity import device_id_for_entry
+from .entity import device_id_for_entry, entry_for_device
 
 
 def calls_signal(entry_id: str) -> str:
@@ -73,12 +72,7 @@ def _resolve_entry(hass: HomeAssistant, device_id: str | None) -> ConfigEntry | 
         loaded = [entry for entry in entries if entry.state is ConfigEntryState.LOADED]
         candidates = loaded if len(loaded) == 1 else entries
         return candidates[0] if len(candidates) == 1 else None
-    device = dr.async_get(hass).async_get(device_id)
-    if device is None:
-        return None
-    return next(
-        (entry for entry in entries if entry.entry_id in device.config_entries), None
-    )
+    return entry_for_device(hass, entries, device_id)
 
 
 @websocket_api.websocket_command(

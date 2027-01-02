@@ -17,7 +17,6 @@ from homeassistant.exceptions import (
     ServiceValidationError,
 )
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -27,7 +26,7 @@ from .api import PhoneBlockClient, PhoneBlockError
 from .const import CONF_KIND, CONF_SLUG, DOMAIN, ERROR_CODES, KIND_APP
 from .contact import add_contact
 from .coordinator import PhoneBlockCoordinator
-from .entity import default_entity_id
+from .entity import default_entity_id, entry_for_device
 from .supervisor import app_url
 from .websocket import async_notify_calls
 from .websocket import async_register as async_register_websocket
@@ -103,15 +102,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 )
             entry = loaded_entries[0]
         else:
-            device = dr.async_get(hass).async_get(device_id)
-            entry = next(
-                (
-                    entry
-                    for entry in loaded_entries
-                    if device is not None and entry.entry_id in device.config_entries
-                ),
-                None,
-            )
+            entry = entry_for_device(hass, loaded_entries, device_id)
         if entry is None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="entry_not_found"

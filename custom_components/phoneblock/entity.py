@@ -1,6 +1,7 @@
 """Shared PhoneBlock entity properties."""
 
 import re
+from collections.abc import Iterable
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
@@ -27,6 +28,31 @@ def device_id_for_entry(
     else:
         device = registry.async_get_device({identifier}, set())
     return device.id if device is not None else None
+
+
+def entry_for_device(
+    hass: HomeAssistant,
+    entries: Iterable[ConfigEntry],
+    device_id: str,
+) -> ConfigEntry | None:
+    """Return the entry that owns a device, or None if there is none."""
+    device = dr.async_get(hass).async_get(device_id)
+    if device is None:
+        return None
+    # Older Home Assistant versions have no config_entry_id. A composite
+    # device (the old ID of a device that several entries shared) has one,
+    # but it can name another integration's entry. Reading config_entries
+    # is deprecated for all other devices.
+    if hasattr(device, "config_entry_id") and not getattr(
+        device, "is_composite_device", False
+    ):
+        entry_ids = {device.config_entry_id}
+    else:
+        entry_ids = device.config_entries
+    for entry in entries:
+        if entry.entry_id in entry_ids:
+            return entry
+    return None
 
 
 def default_entity_id(entry: ConfigEntry, platform: str, key: str) -> str:
